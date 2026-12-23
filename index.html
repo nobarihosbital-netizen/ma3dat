@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 100;
+const BUILD = 101;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -846,21 +846,26 @@ function vInv() {
   ${monthSel()}
   <div class="card">
     <div class="h"><span class="lbl">${sum.n} ${pl(sum.n, ['فاتورة', 'فاتورتين', 'فواتير', 'فاتورة'])}</span><span class="val num">${money(sum.amt)}</span></div>
-    ${taxed ? `<div class="kv"><span>ض.ق.م ${vatPct()}%</span><b class="num">${money(sum.amt * vatPct() / 100)}</b></div>
-    <div class="kv"><span>خصم مقاولات ${whPct()}%</span><b class="num">−${money(sum.amt * whPct() / 100)}</b></div>
-    <div class="kv"><span>الصافي (المبلغ + الضريبة − الخصم)</span><b class="num">${money(sum.gross)}</b></div>` : ''}
+    ${taxed ? `<div class="kv"><span>القيمة قبل الضريبة</span><b class="num">${money(sum.amt)}</b></div>
+    <div class="kv"><span>إجمالي الضريبة ${vatPct()}%</span><b class="num">${money(sum.amt * vatPct() / 100)}</b></div>
+    <div class="kv"><span>إجمالي الخصم ${whPct()}%</span><b class="num">−${money(sum.amt * whPct() / 100)}</b></div>
+    <div class="kv" style="border-top:2px solid var(--line)"><span><b>الإجمالي المستحق</b></span><b class="num">${money(sum.gross)}</b></div>` : ''}
     <div class="kv"><span>التكلفة</span><b class="num">${money(sum.costs)}</b></div>
     <div class="kv"><span>الصافي</span><b class="num ${sum.net < 0 ? 'neg' : ''}">${money(sum.net)}</b></div>
     <div class="kv"><span>لم تسدد</span><b class="num warn">${money(unpaid)}</b></div>
   </div>
-  <div class="card tight">
-    ${list.length ? list.map(i => `<div class="row" onclick="editInvoice('${i.id}')">
-      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)}${i.eq && eqById(i.eq) ? ' · ' + esc(eqById(i.eq).name) : ''}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
-      <div style="text-align:left">
-        <div class="a num">${money(i.amt)}</div>
-        <span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'خالص' : 'لم تسدد'}</span>
-      </div></div>`).join('') : '<div class="empty">مفيش فواتير</div>'}
-  </div>
+  ${list.length ? list.map(i => { const t = invTotal(i); return `<div class="card tight" style="margin-bottom:6px;padding:2px 0">
+    <div class="row" style="border-bottom:1px dashed var(--line)" onclick="editInvoice('${i.id}')">
+      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)}${i.eq && eqById(i.eq) ? ' · ' + esc(eqById(i.eq).name) : ''}${i.taxNo ? ' · <span dir="ltr">' + esc(i.taxNo) + '</span>' : ''}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
+      <span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'خالص' : 'لم تسدد'}</span>
+    </div>
+    <div style="padding:4px 14px">
+      <div class="kv"><span>القيمة قبل الضريبة</span><b class="num">${money(i.amt)}</b></div>
+      ${i.taxed ? `<div class="kv"><span>ضريبة ${vatPct()}%</span><b class="num">${money(t.vat)}</b></div>
+      <div class="kv"><span>خصم ${whPct()}%</span><b class="num">−${money(t.wh)}</b></div>
+      <div class="kv" style="border-top:1px solid var(--line)"><span><b>الإجمالي المستحق</b></span><b class="num">${money(t.gross)}</b></div>`
+        : `<div class="kv"><span>بدون ضريبة ولا خصم</span><b class="num">${money(i.amt)}</b></div>`}
+    </div></div>`; }).join('') : '<div class="card tight"><div class="empty">مفيش فواتير</div></div>'}
   <button class="btn" onclick="editInvoice(null,${taxed})" style="margin-top:6px">+ فاتورة جديدة</button>
   <button class="btn ghost" onclick="invImportOpen()" style="margin-top:6px">استيراد فواتير (لصق أعمدة)</button>
   <button class="btn ghost" onclick="location.hash='#/tax'" style="margin-top:6px">تاب الضرائب — المستحق والسداد</button>
@@ -4213,7 +4218,8 @@ function repData() {
   const drvPaid = dls.filter(l => l.k === 'pay' || l.k === 'ppay').reduce((s, l) => s + (+l.daily || 0), 0);
   const cols = DB.collections.filter(c => inRep(c.d));
   const paidCo = cols.reduce((s, c) => s + (+c.a || 0), 0);
-  const invs = DB.invoices.filter(i => inRep(i.d));
+  const invs = DB.invoices.filter(i => inRep(i.d) && mkey(i.d) >= '2026-11');
+  const lockedInvCount = DB.invoices.filter(i => inRep(i.d) && mkey(i.d) < '2026-11').length;
   const invTot = invs.reduce((s, i) => s + invTotal(i).gross, 0);
   const eqs = DB.equipment.filter(e => e.mode === 'ledger').map(e => {
     const w = led.filter(r => r.eq === e.id && r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
@@ -4267,7 +4273,7 @@ function repData() {
     const oNet = (op && op.until && String(op.until) <= String(R.to || '9999-12-31')) ? R2((+op.w || 0) - (+op.d || 0) - (+op.x || 0)) : 0;
     return Object.assign({}, e, { w: R2(e.w), d: R2(e.d), x: R2(e.x), net: R2(e.net), o: oNet, netAll: R2(e.net) + oNet });
   });
-  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: openNet, currentBal: R2(openNet + netR) };
+  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, lockedInvCount, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: openNet, currentBal: R2(openNet + netR) };
 }
 function vRep() {
   const R = repRange();
@@ -4295,6 +4301,7 @@ function vRep() {
     ${d.preCount ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي (مش محسوبة) — ${d.preCount} حركة</span><b class="num">${money(d.preNet)}</b></div>` : ''}
     <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">الرصيد الحالي = الأساس + صافي حركات الفترة</span><b class="num" style="font-size:15px">${money(d.currentBal)}</b></div>
   </div>
+  ${d.lockedInvCount ? `<div class="card" style="background:#f7f9fc"><div style="font-size:12px;color:#5a6b80">فيه ${d.lockedInvCount} فاتورة في شهور مقفولة قبل نوفمبر 2026 — متسجلة بس مش داخلة في أرقام التقرير.</div></div>` : ''}
   ${!d.moves ? `<div class="card" style="border-color:#e8c98a;background:#fffdf6">
     <div style="font-weight:800;color:#8a6d2f">مفيش حركات مسجلة في الفترة دي</div>
     <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">
@@ -4423,8 +4430,11 @@ function taxRows() {
   (DB.taxMonths || []).forEach(r => { if (r.m) ms.add(r.m); });
   const cur = mkey(today());
   ms.add(cur);
-  const open = DB.taxOpen || null;
-  const list = Array.from(ms).sort().filter(m => !(open && open.until && (m + '-31') <= String(open.until)));
+  const TAX_FROM = '2026-11';
+  const open = (DB.taxOpen && DB.taxOpen.until && String(DB.taxOpen.until).slice(0, 7) >= TAX_FROM) ? DB.taxOpen : null;
+  const list = Array.from(ms).sort()
+    .filter(m => !(open && open.until && (m + '-31') <= String(open.until)))
+    .filter(m => (UI.taxAll || m >= TAX_FROM));
   let carry = open ? (+open.bal || 0) : 0;
   return list.map(m => {
     const r = taxMonthRec(m);
@@ -4479,10 +4489,12 @@ function vTax() {
     <button class="btn ghost sm" onclick="editTaxOpen()">${DB.taxOpen ? 'تعديل الأرصدة الافتتاحية' : 'أرصدة افتتاحية'}</button>
     <button class="btn ghost sm" onclick="addTaxMonth()">+ شهر</button>
     <button class="btn ghost sm" onclick="taxImportOpen()">استيراد شهور</button>
+    <button class="btn ghost sm" onclick="UI.taxAll=!UI.taxAll;render()">${UI.taxAll ? 'إخفاء الشهور المقفولة' : 'إظهار الشهور المقفولة'}</button>
   </div>
+  <div style="font-size:11.5px;color:#5a6b80;margin:0 4px 8px;line-height:1.7">الشهور قبل نوفمبر 2026 مقفولة (الإقرارات اتقدمت) — مش داخلة في الأرصدة ولا في الرصيد الجاري. الرصيد الجاري بيبدأ من نوفمبر 2026.${(DB.taxOpen && String(DB.taxOpen.until || '').slice(0, 7) < '2026-11') ? ' <b>الرصيد الافتتاحي القديم متصفّر.</b>' : ''}</div>
   <div class="card tight">
-    ${rows.slice().reverse().map(x => `<div class="row" onclick="editTaxMonth('${x.m}')">
-      <div class="g"><b>${mlbl(x.m)}${x.off ? ' <span class="chip ok">إقرار — مقفول</span>' : ''}</b><span>ق.م.م ${money(x.out)} − مدخلات ${money(x.inp)} = ${money(x.due)} · سابق ${money(x.prev)} · مسدد ${money(x.paid)}${x.off ? ' · الحساب الأوتوماتيك ' + money(x.resA) : ''}${x.off && Math.abs(x.diff) > 0.5 ? ' · فرق ' + money(x.diff) : ''}</span></div>
+    ${rows.slice().reverse().map(x => `<div class="row" onclick="editTaxMonth('${x.m}')" style="${x.m < '2026-11' ? 'opacity:.55' : ''}">
+      <div class="g"><b>${mlbl(x.m)}${x.off ? ' <span class="chip ok">إقرار — مقفول</span>' : (x.m < '2026-11' ? ' <span class="chip no">مقفول</span>' : '')}</b><span>ق.م.م ${money(x.out)} − مدخلات ${money(x.inp)} = ${money(x.due)} · سابق ${money(x.prev)} · مسدد ${money(x.paid)}${x.off ? ' · الحساب الأوتوماتيك ' + money(x.resA) : ''}${x.off && Math.abs(x.diff) > 0.5 ? ' · فرق ' + money(x.diff) : ''}</span></div>
       <div class="a num ${x.rem > 0 ? 'warn' : 'pos'}">${money(x.rem)}<small>${x.rem > 0 ? 'مدين' : 'دائن'}</small></div></div>`).join('')}
   </div>
   <div class="sec">المشتريات (ضريبة المدخلات)</div>
@@ -5323,6 +5335,24 @@ function editInvoice(id, taxed, eqId) {
     setCoTax(o.co, o.taxNo);
     toast('تم الحفظ');
   }, id ? () => { DB.invoices = DB.invoices.filter(x => x.id !== id); toast('اتحذفت'); } : null);
+  if (i.taxed) invCalcBox();
+}
+function invCalcBox() {
+  const host = document.querySelector('#sheet .in');
+  if (!host || document.getElementById('invcalc')) return;
+  const box = document.createElement('div');
+  box.id = 'invcalc';
+  box.style.cssText = 'margin:10px 0 0;padding:9px 11px;border-radius:10px;background:#eef3f9;color:#14284b;font-size:12.5px;line-height:1.8';
+  host.insertBefore(box, host.querySelector('.inline'));
+  const amtEl = document.getElementById('f4');
+  const upd = () => {
+    const amt = n2(amtEl ? amtEl.value : 0);
+    const vat = Math.round(amt * vatPct()) / 100;
+    const wh = Math.round(amt * whPct()) / 100;
+    box.innerHTML = `القيمة <b>${money(amt)}</b> · ضريبة ${vatPct()}% <b>${money(vat)}</b> · خصم ${whPct()}% <b>−${money(wh)}</b><br><b>الإجمالي المستحق: ${money(amt + vat - wh)}</b>`;
+  };
+  if (amtEl) { amtEl.addEventListener('input', upd); amtEl.addEventListener('change', upd); }
+  upd();
 }
 
 const HR_WARN = 16;
