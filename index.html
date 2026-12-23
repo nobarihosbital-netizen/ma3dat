@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 95;
+const BUILD = 96;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -783,17 +783,22 @@ function vEq(id) {
   <div class="card tight">
     ${rows.length ? (() => {
       const by = {};
+      const cutNow = eqCut(id);
       rows.forEach(r => {
         const k = mkey(r.d) || '—';
-        const o = by[k] || (by[k] = { k: k, n: 0, sum: 0, inn: 0, out: 0, rs: [] });
-        o.n++; o.sum += (+r.a || 0);
-        if (r.k === 'expense') o.out += (+r.a || 0); else o.inn += (+r.a || 0);
+        const o = by[k] || (by[k] = { k: k, n: 0, sum: 0, inn: 0, out: 0, rs: [], pn: 0, psum: 0 });
+        const pre = isPre(r.d, cutNow);
+        if (pre) { o.pn++; o.psum += (+r.a || 0); } else {
+          o.n++; o.sum += (+r.a || 0);
+          if (r.k === 'expense') o.out += (+r.a || 0); else o.inn += (+r.a || 0);
+        }
         o.rs.push(r);
       });
       return Object.keys(by).sort((a, b) => b.localeCompare(a)).map(k => {
         const o = by[k], key = 'eqmv:' + id + ':' + k, on = !!(UI.acc && UI.acc[key]);
         return `<div class="row" onclick="accTog('${key}')">
-          <div class="g"><b>${mlbl(k)} ${on ? '▴' : '▾'}</b><span>${o.n} ${pl(o.n, ['حركة', 'حركتين', 'حركات', 'حركة'])} · داخل ${money(o.inn)} · خارج ${money(o.out)}</span></div>
+          <div class="g"><b>${mlbl(k)} ${on ? '▴' : '▾'}</b><span>${o.n} ${pl(o.n, ['حركة محسوبة', 'حركتين محسوبين', 'حركات محسوبة', 'حركة محسوبة'])} · داخل ${money(o.inn)} · خارج ${money(o.out)}</span>
+          ${o.pn ? `<span style="color:#b3261e;font-weight:700">${o.pn} ${pl(o.pn, ['حركة', 'حركتين', 'حركات', 'حركة'])} قبل الرصيد الافتتاحي — مش محسوبة (${money(o.psum)})</span>` : ''}</div>
           <div class="a num">${money(o.inn - o.out)}</div></div>
         ${on ? o.rs.map(r => `<div class="row" style="background:#f5f8fc" onclick="${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">
           <div style="width:4px;height:26px;border-radius:3px;background:${KIND[r.k][1]}"></div>
