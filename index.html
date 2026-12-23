@@ -95,8 +95,8 @@ nav{
   position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
   display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30
 }
-nav a{flex:1;text-align:center;font-size:10.5px;color:var(--mut);padding:3px 0;font-weight:600}
-nav a .ic{display:block;font-size:18px;line-height:1.2;margin-bottom:1px}
+nav a{flex:1;text-align:center;font-size:9.5px;color:var(--mut);padding:3px 1px;font-weight:600;white-space:nowrap;overflow:hidden}
+nav a .ic{display:block;font-size:16px;line-height:1.2;margin-bottom:1px}
 nav a.on{color:var(--acc)}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
@@ -185,8 +185,9 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 .qsheet .sh-tot{display:flex;justify-content:flex-end;margin-top:4mm}
 .qsheet .sh-tot table{border-collapse:collapse;min-width:78mm;font-size:9.5pt}
 .qsheet .sh-tot td{padding:2mm 3mm;border:1px solid #d7e0dd;background:#fff}
-.qsheet .sh-tot tr:first-child td{background:#f3f8f6}
-.qsheet .sh-tot tr.grand td{background:#0d3b3a;color:#fff;font-weight:700;font-size:10.5pt;border-color:#0d3b3a}
+
+.qsheet .sh-tot tr.main td{background:#0d3b3a;color:#fff;font-weight:700;font-size:11pt;border-color:#0d3b3a}
+.qsheet .sh-tot tr.sub td{font-size:8.5pt;color:#5c6f6b;background:#fbfdfc}
 .qsheet .sh-terms{margin-top:5mm;font-size:9pt;border-top:2px solid #b8873a;padding-top:3mm}
 .qsheet .sh-th{font-weight:700;color:#0d3b3a;font-size:10pt;margin-bottom:1.5mm}
 .qsheet .sh-t .ar{direction:rtl;text-align:right;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif;font-size:9pt;line-height:1.55;margin-top:1.6mm}
@@ -228,7 +229,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 13;
+const BUILD = 15;
 let DB = null, memOnly = false;
 
 function load() {
@@ -316,6 +317,7 @@ function nav(active) {
     ['#/', '⌂', 'الرئيسية', 'home'],
     ['#/eq', '▤', 'المعدات', 'eq'],
     ['#/inv', '▦', 'الفواتير', 'inv'],
+    ['#/drv', '◍', 'السواقين', 'drv'],
     ['#/quote', '🧾', 'عرض سعر', 'quote'],
     ['#/more', '⋯', 'المزيد', 'more']
   ];
@@ -715,7 +717,6 @@ function vMonth() {
 
 function vMore() {
   const items = [
-    ['#/drv', 'السواقين', 'المستحق والمدفوع لكل سايق'],
     ['#/cust', 'العملاء', 'المحتسب والمحصل لكل عميل'],
     ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
     ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
@@ -1272,9 +1273,9 @@ function vQuotePrint(id) {
 
     <div class="sh-tot">
       <table>
-        <tr><td>الإجمالي قبل الضريبة / Subtotal</td><td class="c num">${money(sub)}</td></tr>
+        <tr class="main"><td>الإجمالي قبل الضريبة / Subtotal</td><td class="c num">${money(sub)}</td></tr>
         <tr><td>ضريبة القيمة المضافة ${qVatPct(q)}% / VAT</td><td class="c num">${money(tax)}</td></tr>
-        <tr class="grand"><td>الإجمالي بعد الضريبة / Grand Total</td><td class="c num">${money(grand)}</td></tr>
+        <tr class="sub"><td>الإجمالي بعد الضريبة / Grand Total</td><td class="c num">${money(grand)}</td></tr>
       </table>
     </div>
 
@@ -1336,9 +1337,9 @@ function quoteXlsx(q) {
     push([{ v: i + 1, s: 9 }, { v: it.desc || '', s: 3 }, { v: it.qty || 0, s: 17 }, { v: it.unit || '', s: 9 },
       { v: it.rate || 0, s: 4 }, { v: (it.qty || 0) * (it.rate || 0), s: 4 }]);
   });
-  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي قبل الضريبة', s: 18 }, { v: '', s: 3 }, { v: sub, s: 4 }]);
+  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي قبل الضريبة', s: 19 }, { v: '', s: 3 }, { v: sub, s: 5 }]);
   push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'ضريبة القيمة المضافة ' + qVatPct(q) + '%', s: 18 }, { v: '', s: 3 }, { v: tax, s: 4 }]);
-  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي بعد الضريبة', s: 19 }, { v: '', s: 3 }, { v: grand, s: 5 }]);
+  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي بعد الضريبة', s: 21 }, { v: '', s: 3 }, { v: grand, s: 22 }]);
   push([]);
   push([{ v: 'الشروط والأحكام / Terms & Conditions', s: 6 }], true);
   terms.forEach((t, i) => {
@@ -1357,7 +1358,7 @@ function quoteXlsx(q) {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:F${rows.length}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="5" customWidth="1"/><col min="2" max="2" width="46" customWidth="1"/><col min="3" max="3" width="9" customWidth="1"/><col min="4" max="4" width="10" customWidth="1"/><col min="5" max="5" width="15" customWidth="1"/><col min="6" max="6" width="17" customWidth="1"/></cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D3B3A"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D3B3A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D4DD"/></left><right style="thin"><color rgb="FFC9D4DD"/></right><top style="thin"><color rgb="FFC9D4DD"/></top><bottom style="thin"><color rgb="FFC9D4DD"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="21"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="4" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="7" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="9"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF5C6F6B"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D3B3A"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D3B3A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D4DD"/></left><right style="thin"><color rgb="FFC9D4DD"/></right><top style="thin"><color rgb="FFC9D4DD"/></top><bottom style="thin"><color rgb="FFC9D4DD"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="23"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="4" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="7" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="8" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="4" fontId="8" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
   const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
