@@ -285,7 +285,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 63;
+const BUILD = 64;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3108,6 +3108,11 @@ function quickApplyAll() {
   });
   toast('الوقتين اتطبقوا على الكل');
 }
+function quickSetAll(v) {
+  const days = quickDays(UI.qm || mkey(today()));
+  days.forEach(dd => qkSet(dd.iso, v));
+  toast(v === 'o' ? 'كل الأيام اتحددت «بدون شغل» — اضغط حفظ الكل' : 'كل الأيام اتحددت «يوم كامل» — اضغط حفظ الكل');
+}
 function quickApplyEq() {
   const eq = qVal('qEq');
   const days = quickDays(UI.qm || mkey(today()));
@@ -3207,6 +3212,8 @@ function vQuick(id) {
     <div class="inline" style="margin-top:8px">
       <button class="btn ghost sm" onclick="quickApplyAll()">طبّق الوقتين على الكل</button>
       <button class="btn ghost sm" onclick="quickApplyEq()">طبّق المعدة على الكل</button>
+      <button class="btn ghost sm" onclick="quickSetAll('d')">كل الأيام: يوم ${money(daily)}</button>
+      <button class="btn ghost sm" onclick="quickSetAll('o')">كل الأيام: بدون شغل ${money(offR)}</button>
     </div>
     <div style="font-size:11px;color:var(--mut);margin-top:8px;line-height:1.6">في كل يوم اختار: «يوم ${money(daily)}» أو «بدون شغل ${money(offR)}» من غير وقتين، أو «وقتين» واكتب من/لـ فيتحسب ${money(daily)} لأول ${drvDayHours(d)} ساعات وباقي الساعات إضافي. اكتب الساعة بالأرقام: 8 يعني ٨ الصبح · 20 يعني ٨ بالليل · 4 يعني ٤ الفجر. اليوم اللي مش مختار مش بيتحفظ.</div>
   </div>
