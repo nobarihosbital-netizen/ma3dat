@@ -28,6 +28,14 @@ body{
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";direction:ltr;unicode-bidi:isolate}
 h1,h2,h3{margin:0;font-weight:700}
 a{color:inherit;text-decoration:none}
+.topwrap{position:sticky;top:0;z-index:20}
+.topwrap .top{position:static}
+.vbar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#082827;color:#a9c6c2;
+  font-size:11px;line-height:1.25;padding:calc(4px + env(safe-area-inset-top)) 14px 4px}
+.vbar .vl{display:flex;align-items:center;gap:6px}
+.vbar .vb{background:#1f6b62;color:#fff;border:0;border-radius:8px;padding:4px 9px;font-size:11px;font-family:inherit}
+.vbar.upd{background:#8c1d18;color:#fff}
+.vbar.upd .vb{background:#fff;color:#8c1d18;font-weight:700}
 .top{
   position:sticky;top:0;z-index:20;background:var(--acc2);color:#fff;
   padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
@@ -143,7 +151,7 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff;padding:0;margin:0}
-  .top,nav,.noprint,.warnbar{display:none!important}
+  .top,.topwrap,nav,.noprint,.warnbar{display:none!important}
   .pq{max-width:none;width:210mm;min-height:297mm;padding:9mm;box-sizing:border-box}
   .pq-frame{min-height:279mm;box-sizing:border-box}
 }
@@ -175,7 +183,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 8;
+const BUILD = 9;
 let DB = null, memOnly = false;
 
 function load() {
@@ -268,14 +276,20 @@ function nav(active) {
   ];
   return `<nav>${items.map(it => `<a href="${it[0]}" class="${active === it[3] ? 'on' : ''}"><span class="ic">${it[1]}</span>${it[2]}</a>`).join('')}</nav>`;
 }
+function vbar() {
+  return `<div class="vbar" id="vbar">
+    <span class="vl">النسخة <b class="num">${BUILD}</b><span id="ver-new" style="display:none">· آخر نسخة <b class="num" id="ver-last">…</b></span></span>
+    <button class="vb" id="ver-btn" style="display:none" onclick="hardReload()">تحديث دلوقتي</button>
+  </div>`;
+}
 function hdr(title, sub, back, contact) {
-  return `<div class="top">
+  return `<div class="topwrap">` + vbar() + `<div class="top">
     ${back ? `<button class="iconbtn" onclick="location.hash='${back}'">‹</button>` : ''}
     <div class="t">${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}
       ${contact ? `<div class="ct">${CONTACT.map(c => `<div class="cl"><span>${esc(c.t)}${c.dash ? ' — ' : ' '}</span><a class="cn" href="tel:${c.n}">${c.n}</a></div>`).join('')}</div>` : ''}
     </div>
     <button class="iconbtn" onclick="location.hash='#/set'">⚙</button>
-  </div>`;
+  </div></div>`;
 }
 function monthSel() {
   const ms = monthsList();
@@ -296,6 +310,9 @@ const CONTACT = [
 /* ============ views ============ */
 function vWelcome() {
   return hdr(APP_NAME, APP_SUB, null, true) + `<div class="wrap">
+  <a class="tile" href="#/quote" style="background:var(--acc2);color:#fff;border:0;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 14px;border-radius:14px">
+    <span style="font-size:13.5px;font-weight:700">عرض سعر <span style="font-weight:400;opacity:.78;font-size:11.5px">— اعمل عرض واطبعه PDF أو Excel</span></span>
+    <span style="font-size:18px;opacity:.85">‹</span></a>
   <div class="card">
     <div style="font-size:16px;font-weight:700;margin-bottom:6px">التطبيق جاهز، وناقص بس بياناتك</div>
     <div style="font-size:13.5px;color:var(--mut);line-height:1.7">
@@ -323,6 +340,9 @@ function vHome() {
   const debtOpen = DB.debts.filter(d => d.st === 'open').reduce((s, d) => s + d.a, 0);
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   return hdr(APP_NAME, APP_SUB, null, true) + `<div class="wrap">
+  <a class="tile" href="#/quote" style="background:var(--acc2);color:#fff;border:0;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 14px;border-radius:14px">
+    <span style="font-size:13.5px;font-weight:700">عرض سعر <span style="font-weight:400;opacity:.78;font-size:11.5px">— اعمل عرض واطبعه PDF أو Excel</span></span>
+    <span style="font-size:18px;opacity:.85">‹</span></a>
   ${memOnly ? '<div class="warnbar">وضع مؤقت: التطبيق مش قادر يحفظ على الجهاز هنا. التعديلات هتضيع لما تقفل الصفحة. افتحه من لينك (مش ملف) عشان الحفظ يشتغل.</div>' : ''}
   <div class="card">
     <div class="h"><span class="lbl">صافي المعدات</span><span class="val num ${t.net < 0 ? 'neg' : ''}">${money(t.net)}</span></div>
@@ -673,7 +693,6 @@ function vMore() {
 }
 
 function vSet() {
-  setTimeout(checkVersion, 30);
   return hdr('الإعدادات', '', '#/more') + `<div class="wrap">
   <img src="logo.png" alt="TRUST" onerror="this.style.display='none'" style="width:100%;max-width:420px;display:block;margin:0 auto 12px;background:#fff;border-radius:14px;padding:10px 14px;box-sizing:border-box">
   ${memOnly ? '<div class="warnbar">التطبيق مش قادر يحفظ على الجهاز في الوضع ده. افتحه من لينك أو من الشاشة الرئيسية عشان البيانات تتحفظ.</div>' : ''}
@@ -697,15 +716,6 @@ function vSet() {
     <div class="sec" style="margin-top:0">المعدات والسواقين</div>
     <button class="btn ghost sm" onclick="addEquipment()">+ معدة</button>
     <button class="btn ghost sm" onclick="addDriver()" style="margin-top:6px">+ سواق</button>
-  </div>
-  <div class="card">
-    <div class="sec" style="margin-top:0">النسخة</div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px">
-      <span>النسخة: <b class="num">${BUILD}</b></span>
-      <span id="ver-wrap">آخر نسخة: <b class="num" id="ver-last">…</b></span>
-    </div>
-    <button class="btn sm" id="ver-btn" style="display:none;margin-top:8px" onclick="hardReload()">تحديث دلوقتي</button>
-    <div id="ver-note" style="font-size:11.5px;color:var(--mut);margin-top:6px"></div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">خطر</div>
@@ -1515,25 +1525,37 @@ function resetAll() {
 }
 
 /* ============ version ============ */
-async function checkVersion() {
+let _verAt = 0, _verLast = null;
+async function checkVersion(force) {
   const el = document.getElementById('ver-last');
-  if (!el) return;
+  const wrap = document.getElementById('vbar');
+  if (!el || !wrap) return;
+  if (!force && _verLast != null && Date.now() - _verAt < 60000) { applyVer(_verLast); return; }
   let last = null;
   try {
     const r = await fetch('./version.json?_=' + Date.now(), { cache: 'no-store' });
     const j = await r.json();
     last = parseInt(j.build, 10);
   } catch (e) { last = null; }
-  if (last == null || isNaN(last)) { el.textContent = 'مش معروف'; return; }
-  el.textContent = last;
+  if (last == null || isNaN(last)) return;
+  _verLast = last; _verAt = Date.now();
+  applyVer(last);
+}
+function applyVer(last) {
+  const el = document.getElementById('ver-last');
+  const wrap = document.getElementById('vbar');
+  const btn = document.getElementById('ver-btn');
+  const nw = document.getElementById('ver-new');
+  if (!el || !wrap) return;
   if (last > BUILD) {
-    el.style.color = '#b3261e';
-    const w = document.getElementById('ver-wrap');
-    if (w) { w.style.color = '#b3261e'; w.style.fontWeight = '700'; }
-    const b = document.getElementById('ver-btn');
-    if (b) b.style.display = 'block';
-    const n = document.getElementById('ver-note');
-    if (n) { n.textContent = 'في نسخة أحدث على اللينك. اضغط تحديث دلوقتي.'; n.style.color = '#b3261e'; }
+    el.textContent = last;
+    if (nw) nw.style.display = 'inline';
+    wrap.classList.add('upd');
+    if (btn) btn.style.display = 'block';
+  } else {
+    if (nw) nw.style.display = 'none';
+    wrap.classList.remove('upd');
+    if (btn) btn.style.display = 'none';
   }
 }
 function hardReload() {
@@ -1568,6 +1590,7 @@ function render() {
     html = `<div class="wrap"><div class="card">حصل خطأ في العرض: ${esc(e.message)}</div></div>` + nav('');
   }
   $('#app').innerHTML = html;
+  setTimeout(() => checkVersion(false), 30);
 }
 
 DB = load();
