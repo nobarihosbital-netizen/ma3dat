@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 83;
+const BUILD = 84;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3809,6 +3809,7 @@ function expFormRender() {
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="expFormSave()">حفظ</button>
       <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+      ${EXF.editId ? '<button class="btn danger" onclick="expFormDelete()">حذف</button>' : ''}
     </div>
   </div>`;
   el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
@@ -4610,6 +4611,16 @@ function delTaxPay(m, id) {
   toast('اتحذف السداد');
   closeSheet();
   setTimeout(() => editTaxMonth(m), 200);
+}
+
+function expFormDelete() {
+  if (!EXF || !EXF.editId) return;
+  if (!window.confirm('متأكد إنك عايز تحذف المصروف ده؟ مش هيرجع تاني.')) return;
+  DB.ledger = DB.ledger.filter(x => x.id !== EXF.editId);
+  save();
+  closeSheet();
+  toast('اتحذف المصروف');
+  rerender();
 }
 
 /* ============ sheet / forms ============ */
