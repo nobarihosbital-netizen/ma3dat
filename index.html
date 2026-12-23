@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 98;
+const BUILD = 99;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -709,7 +709,7 @@ function vEq(id) {
       <div class="stat"><span class="k">نصيب ${esc(PARTNERS()[1].n.split(' ')[0])} (${PARTNERS()[1].p}%)</span><span class="v num">${money(pshare(s.net)[1].a)}</span></div>
     </div>
     <div style="font-size:11.5px;color:var(--mut);margin-top:8px">السائق: أيام مسجلة ${money(s.dl)}${s.dm ? ' · حركات يدوية ' + money(s.dm) : ''} — السلف مش بتتخصم من المعدة</div>
-    ${s.full && s.full.pre && (s.full.pre.n || s.full.pre.dl) ? `<div style="font-size:11.5px;color:#b3261e;margin-top:4px;font-weight:700">قبل الرصيد الافتتاحي (حتى ${dmy(s.full.cut)}) — مش محسوبة: ${s.full.pre.n} حركة · أعمال ${money(s.full.pre.w)} · سائق ${money(s.full.pre.d + s.full.pre.dl)} · مصروفات ${money(s.full.pre.x)}</div>` : ''}
+    ${s.full && s.full.pre && (s.full.pre.n || s.full.pre.dl) ? `<div style="font-size:11.5px;color:#b3261e;margin-top:4px;font-weight:700">قبل الرصيد الافتتاحي (حتى ${dmy(s.full.cut)}) — مش محسوبة: ${s.full.pre.n} حركة · أثرها الصافي لو كانت محسوبة ${money(s.full.pre.w - s.full.pre.d - s.full.pre.dl - s.full.pre.x)}<br><span style="font-weight:400">أعمال ${money(s.full.pre.w)} · سائق ${money(s.full.pre.d + s.full.pre.dl)} · مصروفات ${money(s.full.pre.x)}</span></div>` : ''}
     ${expByType(id).length ? `<div style="font-size:11.5px;color:var(--mut);margin-top:4px">${expByType(id).map(b => esc(b[0]) + ' ' + money(b[1])).join(' · ')}</div>` : ''}
     <div class="inline" style="margin-top:10px">
       <button class="btn ghost sm" onclick="editExpense(null,'${id}')">+ مصروف</button>
@@ -4194,14 +4194,18 @@ function repData() {
   const preRow = r => !!(r.eq && isPre(r.d, eqCut(r.eq)));
   const ledAll = DB.ledger.filter(r => inRep(r.d));
   const led = ledAll.filter(r => !preRow(r));
-  const preExcluded = ledAll.filter(preRow).reduce((s, r) => s + (r.k === 'expense' ? -(+r.a || 0) : (+r.a || 0)), 0);
+  const preRowsL = ledAll.filter(preRow);
+  const preWork = preRowsL.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
+  const preExp = preRowsL.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0);
+  const preDrv = preRowsL.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
   const work = led.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
   const expRows = led.filter(r => r.k === 'expense');
   const exp = expRows.reduce((s, r) => s + (+r.a || 0), 0);
   const drvManual = led.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
   const dlsAll = DB.driverLines.filter(l => inRep(l.d));
   const dls = dlsAll.filter(l => !(l.eq && isPre(l.d, eqCut(l.eq))));
-  const preExcludedDrv = dlsAll.filter(l => l.eq && isPre(l.d, eqCut(l.eq))).reduce((s, l) => s + ((l.k === 'day' || l.k === 'add' || !l.k) ? (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0) : 0), 0);
+  const preDrvDays = dlsAll.filter(l => l.eq && isPre(l.d, eqCut(l.eq))).reduce((s, l) => s + ((l.k === 'day' || l.k === 'add' || !l.k) ? (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0) : 0), 0);
+  const preExcludedDrv = preDrvDays;
   const dDay = dls.filter(l => l.k === 'day' || l.k === 'add' || !l.k);
   const drvSal = dDay.reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + drvManual;
   const drvExp = dls.filter(l => l.k === 'dexp').reduce((s, l) => s + (+l.daily || 0), 0);
@@ -4252,7 +4256,9 @@ function repData() {
     x: openLs.reduce((s, o) => s + (+o.x || 0), 0)
   };
   const moves = led.length + dls.length;
-  return { R, work, exp, expByT, expRows, drvSal, drvExp, drvAdv, drvPaid, paidCo, invs, invTot, eqs, perDrv, coList, net, monthList, dDay, openSum, moves, preExcluded: preExcluded - preExcludedDrv, preExcludedDrv };
+  const preNet = preWork - preDrv - preDrvDays - preExp;
+  const preCount = preRowsL.length + dlsAll.filter(l => l.eq && isPre(l.d, eqCut(l.eq))).length;
+  return { R, work, exp, expByT, expRows, drvSal, drvExp, drvAdv, drvPaid, paidCo, invs, invTot, eqs, perDrv, coList, net, monthList, dDay, openSum, moves, preNet: preNet, preCount: preCount, preWork: preWork, preExp: preExp, preDrv: preDrv + preDrvDays };
 }
 function vRep() {
   const R = repRange();
@@ -4277,7 +4283,7 @@ function vRep() {
     ${pshare(d.net).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
     <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
     ${d.openSum.n ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>أرصدة افتتاحية (أساس — مش داخلة في حركة الفترة)</span><b class="num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</b></div>` : ''}
-    ${(d.preExcluded || d.preExcludedDrv) ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي (مش محسوبة)</span><b class="num">${money(d.preExcluded + d.preExcludedDrv)}</b></div>` : ''}
+    ${d.preCount ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي (مش محسوبة) — ${d.preCount} حركة</span><b class="num">${money(d.preNet)}</b></div>` : ''}
   </div>
   ${!d.moves ? `<div class="card" style="border-color:#e8c98a;background:#fffdf6">
     <div style="font-weight:800;color:#8a6d2f">مفيش حركات مسجلة في الفترة دي</div>
