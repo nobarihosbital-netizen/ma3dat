@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 158;
+const BUILD = 159;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4428,7 +4428,11 @@ function currentStatus() {
   /* مستحقات الأشخاص: أي شخص ليه رصيد (دفع من جيبه أكتر من اللي استلمه) */
   const peopleDueRows = [];
   try {
+    const partnerNames = (typeof PARTNERS === 'function' ? PARTNERS() : []).map(x => nmNorm(x.n)).filter(Boolean);
     (DB.people || []).forEach(pp => {
+      const nn = nmNorm(pp.name);
+      /* أصحاب الشركة مش مستحقات عليهم في التقرير اليومي */
+      if (partnerNames.some(n => nn.indexOf(n) >= 0 || n.indexOf(nn) >= 0)) return;
       const st = personStmt(pp.id, '');
       if (st.rem > 0.5) peopleDueRows.push({ id: pp.id, name: pp.name, a: Math.round(st.rem) });
     });
