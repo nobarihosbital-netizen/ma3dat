@@ -660,8 +660,8 @@ function fhtml(f, i) {
   return `<label>${esc(f.l)}</label><input id="f${i}" type="text" value="${esc(v)}">`;
 }
 function openSheet(title, fields, onSave, onDelete) {
-  SHEET = { fields, onSave, onDelete, del: 0 };
   closeSheet();
+  SHEET = { fields, onSave, onDelete, del: 0 };
   const el = document.createElement('div');
   el.className = 'sheet'; el.id = 'sheet';
   el.innerHTML = `<div class="in"><h3>${esc(title)}</h3>
@@ -923,7 +923,9 @@ async function importText(raw) {
     d.ledger = d.ledger || []; d.drivers = d.drivers || []; d.driverLines = d.driverLines || [];
     d.invoices = d.invoices || []; d.vatBuy = d.vatBuy || []; d.rentals = d.rentals || [];
     d.debts = d.debts || []; d.collections = d.collections || [];
-    DB = d; save(); UI.month = ''; location.hash = '#/';
+    DB = d; save(); UI.month = '';
+    if (location.hash && location.hash !== '#/') location.hash = '#/';
+    render();
     toast('اتستوردت البيانات');
   } catch (e) {
     toast(e.message === 'gzip-unsupported' ? 'المتصفح مش بيفك الضغط، استخدم ملف البيانات' : 'النص مش صحيح أو ناقص');
