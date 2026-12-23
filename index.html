@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 70;
+const BUILD = 71;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -580,6 +580,7 @@ function vHome() {
       <div class="nm"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${money(c.billed)}</span></div>
       <div class="amt num ${c.rem < 0 ? 'neg' : ''}">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
   </div>
+  <button class="btn ghost" onclick="location.hash='#/rep'" style="margin-bottom:8px">تقرير (شهري · سنوي · فترة)</button>
   <div class="sec">نظرة سريعة</div>
   <div class="card tight">
     <a class="row" href="#/inv"><div class="g"><b>فواتير لم تسدد</b><span>${unpaid.length} ${pl(unpaid.length, ['فاتورة', 'فاتورتين', 'فواتير', 'فاتورة'])}</span></div><div class="a num warn">${money(unpaidSum)}</div></a>
@@ -3930,6 +3931,187 @@ async function drvRangeXlsx(id, f, t) {
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
+/* ---------- التقرير الشهري / السنوي / لفترة ---------- */
+const REP_SECS = [['work', 'الأعمال'], ['exp', 'المصروفات'], ['drv', 'السواقين'], ['eq', 'المعدات'], ['co', 'الشركات'], ['inv', 'الفواتير']];
+function repOn(k) { return (!UI.repSec || UI.repSec[k] == null) ? 1 : +UI.repSec[k]; }
+function repRange() {
+  const r = UI.repRange || 'month';
+  const now = today(), ym = mkey(now);
+  const p = ym.split('-');
+  const prev = shiftMonth(ym, -1);
+  if (r === 'month') return { from: ym + '-01', to: ym + '-31', lbl: 'شهر ' + mlbl(ym) };
+  if (r === 'prev') return { from: prev + '-01', to: prev + '-31', lbl: 'شهر ' + mlbl(prev) };
+  if (r === 'year') return { from: p[0] + '-01-01', to: p[0] + '-12-31', lbl: 'سنة ' + p[0] };
+  return { from: UI.repFrom || ym + '-01', to: UI.repTo || now, lbl: 'من ' + dmy(UI.repFrom || ym + '-01') + ' لـ ' + dmy(UI.repTo || now) };
+}
+function inRep(d) {
+  const R = repRange();
+  const s = String(d || '');
+  return (!R.from || s >= R.from) && (!R.to || s <= R.to);
+}
+function repData() {
+  const R = repRange();
+  const led = DB.ledger.filter(r => inRep(r.d));
+  const work = led.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
+  const expRows = led.filter(r => r.k === 'expense');
+  const exp = expRows.reduce((s, r) => s + (+r.a || 0), 0);
+  const drvManual = led.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
+  const dls = DB.driverLines.filter(l => inRep(l.d));
+  const dDay = dls.filter(l => l.k === 'day' || l.k === 'add' || !l.k);
+  const drvSal = dDay.reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + drvManual;
+  const drvExp = dls.filter(l => l.k === 'dexp').reduce((s, l) => s + (+l.daily || 0), 0);
+  const drvAdv = dls.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
+  const drvPaid = dls.filter(l => l.k === 'pay' || l.k === 'ppay').reduce((s, l) => s + (+l.daily || 0), 0);
+  const cols = DB.collections.filter(c => inRep(c.d));
+  const paidCo = cols.reduce((s, c) => s + (+c.a || 0), 0);
+  const invs = DB.invoices.filter(i => inRep(i.d));
+  const invTot = invs.reduce((s, i) => s + invTotal(i).gross, 0);
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger').map(e => {
+    const w = led.filter(r => r.eq === e.id && r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
+    const x = led.filter(r => r.eq === e.id && r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0);
+    const dl = dDay.filter(l => l.eq === e.id).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0)
+      + led.filter(r => r.eq === e.id && r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
+    const days = dDay.filter(l => l.eq === e.id).length;
+    return { id: e.id, name: e.name, w: w, d: dl, x: x, net: w - dl - x, days: days };
+  });
+  const perDrv = DB.drivers.map(d => {
+    const ls = dls.filter(l => l.drv === d.id);
+    const days = ls.filter(l => l.k === 'day' || l.k === 'add' || !l.k);
+    return {
+      id: d.id, name: d.name,
+      days: days.length,
+      sal: days.reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + led.filter(r => r.k === 'driver' && r.drv === d.id).reduce((s, r) => s + (+r.a || 0), 0),
+      exp: ls.filter(l => l.k === 'dexp').reduce((s, l) => s + (+l.daily || 0), 0),
+      adv: ls.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0),
+      paid: ls.filter(l => l.k === 'pay' || l.k === 'ppay').reduce((s, l) => s + (+l.daily || 0), 0)
+    };
+  }).filter(o => o.days || o.sal || o.exp || o.adv || o.paid);
+  const expByT = {};
+  expRows.forEach(r => { const t = expType(r); expByT[t] = (expByT[t] || 0) + (+r.a || 0); });
+  const cos = {};
+  DB.ledger.filter(r => r.k === 'work' && r.who && inRep(r.d)).forEach(r => { const k = r.who; cos[k] = cos[k] || { name: k, w: 0, paid: 0 }; cos[k].w += (+r.a || 0); });
+  cols.forEach(c => { const k = c.cust || 'غير محدد'; cos[k] = cos[k] || { name: k, w: 0, paid: 0 }; cos[k].paid += (+c.a || 0); });
+  const coList = Object.keys(cos).map(k => cos[k]).filter(o => o.w || o.paid).sort((a, b) => (b.w - b.paid) - (a.w - a.paid));
+  const net = work - drvSal - drvExp - exp;
+  const months = {};
+  led.forEach(r => { const k = mkey(r.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; if (r.k === 'work') months[k].w += (+r.a || 0); if (r.k === 'expense') months[k].x += (+r.a || 0); });
+  dDay.forEach(l => { const k = mkey(l.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; months[k].dl = (months[k].dl || 0) + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0); });
+  const monthList = Object.keys(months).sort().map(k => months[k]);
+  return { R, work, exp, expByT, expRows, drvSal, drvExp, drvAdv, drvPaid, paidCo, invs, invTot, eqs, perDrv, coList, net, monthList, dDay };
+}
+function vRep() {
+  const R = repRange();
+  const d = repData();
+  const chip = (k, l) => `<button class="${(UI.repRange || 'month') === k ? 'on' : ''}" onclick="UI.repRange='${k}';render()">${l}</button>`;
+  return hdr('تقرير', R.lbl, '#/more') + `<div class="wrap">
+  <div class="tabs">${chip('month', 'الشهر ده')}${chip('prev', 'الشهر اللي فات')}${chip('year', 'السنة')}${chip('custom', 'من تاريخ لتاريخ')}</div>
+  ${(UI.repRange === 'custom') ? `<div class="card">
+    <div class="qbar2">
+      <div><label>من تاريخ</label>${date3Html('rp_f', UI.repFrom || R.from)}</div>
+      <div><label>لـ تاريخ</label>${date3Html('rp_t', UI.repTo || R.to)}</div>
+    </div>
+    <button class="btn" style="margin-top:8px" onclick="UI.repFrom=date3Read('rp_f');UI.repTo=date3Read('rp_t');render()">اعرض الفترة</button>
+  </div>` : ''}
+  <div class="card">
+    <div class="h"><span class="lbl">صافي الفترة</span><span class="val num ${d.net < 0 ? 'neg' : ''}">${money(d.net)}</span></div>
+    <div class="grid g3">
+      <div class="stat"><span class="k">الأعمال</span><span class="v num">${money(d.work)}</span></div>
+      <div class="stat"><span class="k">السواقين</span><span class="v num">${money(d.drvSal + d.drvExp)}</span></div>
+      <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(d.exp)}</span></div>
+    </div>
+    <div class="kv" style="margin-top:8px"><span>نصيب كل شريك (النص)</span><b class="num">${money(d.net / 2)}</b></div>
+    <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
+  </div>
+  <div class="sec">الأقسام اللي تدخل في التقرير</div>
+  <div class="tabs" style="margin-bottom:8px">${REP_SECS.map(s => `<button class="${repOn(s[0]) ? 'on' : ''}" onclick="UI.repSec=UI.repSec||{};UI.repSec.${s[0]}=${repOn(s[0]) ? 0 : 1};render()">${s[1]}</button>`).join('')}</div>
+  <div class="sec">المعدات</div>
+  <div class="card tight">
+    ${d.eqs.map(e => `<a class="tile" href="#/eq/${e.id}">
+      <div class="nm"><b>${esc(e.name)}</b><span>أعمال ${money(e.w)} · سواقين ${money(e.d)} · مصروفات ${money(e.x)}</span></div>
+      <div class="amt num ${e.net < 0 ? 'neg' : ''}">${money(e.net)}<small>صافي</small></div></a>`).join('') || '<div class="empty">مفيش معدات</div>'}
+  </div>
+  <div class="inline" style="margin-top:10px">
+    <button class="btn" onclick="repPdf()">معاينة وPDF</button>
+    <button class="btn ghost" onclick="repXlsx()">إكسل</button>
+  </div>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+function repInner() {
+  const d = repData(), R = d.R;
+  const S = k => repOn(k);
+  const eqRows = d.eqs.map(e => `<tr><td>${esc(e.name)}</td><td class="c num">${e.days}</td><td class="c num">${money(e.w)}</td><td class="c num">${money(e.d)}</td><td class="c num">${money(e.x)}</td><td class="c num"><b>${money(e.net)}</b></td></tr>`).join('');
+  const drvRows = d.perDrv.map(o => `<tr><td>${esc(o.name)}</td><td class="c num">${o.days}</td><td class="c num">${money(o.sal)}</td><td class="c num">${money(o.exp)}</td><td class="c num">${money(o.adv)}</td><td class="c num">${money(o.paid)}</td><td class="c num"><b>${money(o.sal + o.exp - o.adv - o.paid)}</b></td></tr>`).join('');
+  const coRows = d.coList.map(o => `<tr><td>${esc(o.name)}</td><td class="c num">${money(o.w)}</td><td class="c num">${money(o.paid)}</td><td class="c num"><b>${money(o.w - o.paid)}</b></td></tr>`).join('');
+  const expRows = Object.keys(d.expByT).sort((a, b) => d.expByT[b] - d.expByT[a]).map(t => `<tr><td>${esc(t)}</td><td class="c num">${money(d.expByT[t])}</td></tr>`).join('');
+  const mRows = d.monthList.map(o => `<tr><td class="c">${mlbl(o.m)}</td><td class="c num">${money(o.w)}</td><td class="c num">${money(o.dl || 0)}</td><td class="c num">${money(o.x)}</td><td class="c num"><b>${money(o.w - (o.dl || 0) - o.x)}</b></td></tr>`).join('');
+  const tbl = (h, rows, empty) => `<table class="sh-tbl"><thead><tr>${h}</tr></thead><tbody>${rows || `<tr><td class="c" colspan="9">${empty}</td></tr>`}</tbody></table>`;
+  return `${shHead()}
+    <div class="sh-title">تقرير — ${esc(R.lbl)}</div>
+    <div class="sh-meta">
+      <div><span>من / From</span><b class="num">${dmy(R.from)}</b></div>
+      <div><span>لـ / To</span><b class="num">${dmy(R.to)}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    ${S('eq') ? `<div class="sh-sub">المعدات / Equipment</div>` + tbl('<th>المعدة</th><th>أيام</th><th>أعمال</th><th>سواقين</th><th>مصروفات</th><th>الصافي</th>', eqRows, 'مفيش معدات') : ''}
+    ${S('drv') ? `<div class="sh-sub">السواقين / Drivers</div>` + tbl('<th>السواق</th><th>أيام</th><th>مرتب</th><th>مصروفات دفعها</th><th>سلف</th><th>مدفوع</th><th>المتبقي</th>', drvRows, 'مفيش سواقين') : ''}
+    ${S('exp') ? `<div class="sh-sub">المصروفات بأنواعها / Expenses</div>` + tbl('<th>النوع</th><th>المبلغ</th>', expRows, 'مفيش مصروفات') : ''}
+    ${S('co') ? `<div class="sh-sub">الشركات / Companies</div>` + tbl('<th>الشركة</th><th>أعمال</th><th>مدفوع</th><th>المتبقي</th>', coRows, 'مفيش شركات') : ''}
+    ${d.monthList.length > 1 ? `<div class="sh-sub">بالشهر / By month</div>` + tbl('<th>الشهر</th><th>أعمال</th><th>سواقين</th><th>مصروفات</th><th>الصافي</th>', mRows, '') : ''}
+    <div class="sh-tot"><table>
+      <tr><td>الأعمال / Revenue</td><td class="c num">${money(d.work)}</td></tr>
+      <tr><td>مرتبات السواقين / Drivers pay</td><td class="c num">${money(d.drvSal)}</td></tr>
+      <tr><td>مصروفات دفعها السواقين / Driver expenses</td><td class="c num">${money(d.drvExp)}</td></tr>
+      <tr><td>مصروفات المعدات / Equipment expenses</td><td class="c num">${money(d.exp)}</td></tr>
+      <tr class="main"><td>صافي الشركة / Net</td><td class="c num">${money(d.net)}</td></tr>
+      <tr><td>مدفوعات الشركات / Collections</td><td class="c num">${money(d.paidCo)}</td></tr>
+      <tr><td>فواتير / Invoices</td><td class="c num">${money(d.invTot)} (${d.invs.length})</td></tr>
+      <tr class="sub"><td>نصيب كل شريك / Partner half</td><td class="c num">${money(d.net / 2)}</td></tr>
+    </table></div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+async function repPdf() {
+  const R = repRange();
+  await previewPdf('تقرير — ' + R.lbl, repInner(), 'تقرير - ' + String(R.from) + ' لـ ' + String(R.to) + '.pdf');
+}
+function repXlsx() {
+  try {
+    const d = repData(), R = d.R;
+    const s1 = {
+      name: 'ملخص', title: 'تقرير — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'البند', w: 30 }, { h: 'القيمة', w: 16, t: 'm' }],
+      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot], ['نصيب كل شريك', d.net / 2]],
+      sums: [1]
+    };
+    const s2 = {
+      name: 'المعدات', title: 'المعدات', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'المعدة', w: 26 }, { h: 'أيام', w: 9, t: 'n' }, { h: 'أعمال', w: 14, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'الصافي', w: 14, t: 'm' }],
+      rows: d.eqs.map(e => [e.name, e.days, e.w, e.d, e.x, e.net]), sums: [2, 3, 4, 5]
+    };
+    const s3 = {
+      name: 'السواقين', title: 'السواقين', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'السواق', w: 24 }, { h: 'أيام', w: 9, t: 'n' }, { h: 'مرتب', w: 14, t: 'm' }, { h: 'مصروفات دفعها', w: 15, t: 'm' }, { h: 'سلف', w: 12, t: 'm' }, { h: 'مدفوع', w: 12, t: 'm' }, { h: 'المتبقي', w: 14, t: 'm' }],
+      rows: d.perDrv.map(o => [o.name, o.days, o.sal, o.exp, o.adv, o.paid, o.sal + o.exp - o.adv - o.paid]), sums: [2, 3, 4, 5, 6]
+    };
+    const s4 = {
+      name: 'الشركات', title: 'الشركات', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'الشركة', w: 30 }, { h: 'أعمال', w: 15, t: 'm' }, { h: 'مدفوع', w: 15, t: 'm' }, { h: 'المتبقي', w: 15, t: 'm' }],
+      rows: d.coList.map(o => [o.name, o.w, o.paid, o.w - o.paid]), sums: [1, 2, 3]
+    };
+    const s5 = {
+      name: 'المصروفات', title: 'المصروفات بأنواعها', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'النوع', w: 24 }, { h: 'المبلغ', w: 16, t: 'm' }],
+      rows: Object.keys(d.expByT).sort((a, b) => d.expByT[b] - d.expByT[a]).map(t => [t, d.expByT[t]]), sums: [1]
+    };
+    const s6 = {
+      name: 'المصروفات بالتفصيل', title: 'كل المصروفات', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'التاريخ', w: 13, t: 'd' }, { h: 'المعدة', w: 20 }, { h: 'البيان', w: 26 }, { h: 'النوع', w: 14 }, { h: 'المبلغ', w: 14, t: 'm' }],
+      rows: d.expRows.map(r => [r.d || '', eqName(r.eq), r.t || '', expType(r), +r.a || 0]), sums: [4]
+    };
+    previewBook('تقرير — ' + R.lbl, [s1, s2, s3, s4, s5, s6], 'تقرير - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
 /* ============ sheet / forms ============ */
 let SHEET = null;
 function fhtml(f, i) {
@@ -4555,6 +4737,7 @@ function render() {
     else if (p[0] === 'debt') html = vDebt();
     else if (p[0] === 'eid') html = (p[1] === 'print') ? vEidPrint() : vEid();
     else if (p[0] === 'month') html = vMonth();
+    else if (p[0] === 'rep') html = vRep();
     else if (p[0] === 'more') html = vMore();
     else if (p[0] === 'quote') html = p[1] ? (p[2] === 'print' ? vQuotePrint(p[1]) : vQuote(p[1])) : vQuoteList();
     else if (p[0] === 'set') html = vSet();
