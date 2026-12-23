@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 74;
+const BUILD = 75;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -362,6 +362,7 @@ function load() {
         if (fixDriverRates(d)) ch = true;
         if (fixCfg(d)) ch = true;
         if (fixTax(d)) ch = true;
+        if (fixPurch(d)) ch = true;
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -4165,8 +4166,13 @@ function taxOut(m) {
   return DB.invoices.filter(i => i.taxed && mkey(i.d) === m).reduce((s, i) => s + invTotal(i).vat, 0);
 }
 function taxPaid(r) { return (r.pays || []).reduce((s, p) => s + (+p.a || 0), 0); }
+function taxInput(m, r) {
+  const manual = +((r || taxMonthRec(m)).input) || 0;
+  return purchVat(m) + manual;
+}
 function taxRows() {
   const ms = new Set();
+  (DB.purchases || []).forEach(p => { const k = mkey(p.d); if (k) ms.add(k); });
   DB.invoices.filter(i => i.taxed).forEach(i => { const k = mkey(i.d); if (k) ms.add(k); });
   (DB.taxMonths || []).forEach(r => { if (r.m) ms.add(r.m); });
   const cur = mkey(today());
@@ -4176,7 +4182,7 @@ function taxRows() {
   return list.map(m => {
     const r = taxMonthRec(m);
     const out = taxOut(m);
-    const inp = +r.input || 0;
+    const inp = taxInput(m, r);
     const due = out - inp;
     const prev = (r.prev == null || r.prev === '') ? carry : +r.prev;
     const result = due - prev;
@@ -4211,9 +4217,40 @@ function vTax() {
       <div class="g"><b>${mlbl(x.m)}</b><span>ق.م.م ${money(x.out)} − مدخلات ${money(x.inp)} = ${money(x.due)} · سابق ${money(x.prev)} · مسدد ${money(x.paid)}</span></div>
       <div class="a num ${x.rem > 0 ? 'warn' : 'pos'}">${money(x.rem)}<small>${x.rem > 0 ? 'مدين' : 'دائن'}</small></div></div>`).join('')}
   </div>
+  <div class="sec">المشتريات (ضريبة المدخلات)</div>
+  <div class="card tight">
+    ${(() => {
+      const ls = (DB.purchases || []).slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+      if (!ls.length) return '<div class="empty">مفيش فواتير مشتريات لسه — ضيفها عشان تنزل من الضريبة المستحقة</div>';
+      const by = {};
+      ls.forEach(p => { const k = mkey(p.d) || '—'; (by[k] = by[k] || []).push(p); });
+      return Object.keys(by).sort((a, b) => b.localeCompare(a)).map(k => {
+        const key = 'purch:' + k, on = !!(UI.acc && UI.acc[key]);
+        const sum = by[k].reduce((s, p) => s + (+p.vat || 0), 0);
+        return `<div class="row" onclick="accTog('${key}')">
+          <div class="g"><b>${mlbl(k)} ${on ? '▴' : '▾'}</b><span>${by[k].length} فاتورة · ضريبة ${money(sum)}</span></div>
+          <div class="a num">${money(sum)}</div></div>
+        ${on ? by[k].map(p => `<div class="row" style="background:#f5f8fc" onclick="editPurchase('${p.id}')">
+          <div class="g"><b style="font-weight:600">${esc(p.sup || 'مورد')}</b><span>${dmy(p.d)} · مبلغ ${money(p.amt)}</span></div>
+          <div class="a num">${money(p.vat)}</div></div>`).join('') : ''}`;
+      }).join('');
+    })()}
+  </div>
+  <button class="btn ghost" onclick="editPurchase(null)" style="margin-top:6px">+ فاتورة مشتريات</button>
+  <div class="sec">كشف ضريبي لفترة</div>
+  <div class="card">
+    <div class="qbar2">
+      <div><label>من تاريخ</label>${date3Html('tx_f', UI.taxFrom || (rows[0] ? rows[0].m + '-01' : mkey(today()) + '-01'))}</div>
+      <div><label>لـ تاريخ</label>${date3Html('tx_t', UI.taxTo || today())}</div>
+    </div>
+    <div class="inline" style="margin-top:8px">
+      <button class="btn" onclick="UI.taxFrom=date3Read('tx_f');UI.taxTo=date3Read('tx_t');taxPdfRange()">كشف الفترة — معاينة</button>
+      <button class="btn ghost" onclick="UI.taxFrom=date3Read('tx_f');UI.taxTo=date3Read('tx_t');taxXlsxRange()">إكسل الفترة</button>
+    </div>
+  </div>
   <div class="inline" style="margin-top:10px">
-    <button class="btn" onclick="taxPdf()">معاينة وPDF</button>
-    <button class="btn ghost" onclick="taxXlsx()">إكسل</button>
+    <button class="btn ghost" onclick="taxPdf()">كل الشهور PDF</button>
+    <button class="btn ghost" onclick="taxXlsx()">كل الشهور إكسل</button>
   </div>
   <div style="font-size:11.5px;color:var(--mut);margin:8px 4px 0">ق.م.م بتتسحب أوتوماتيك من الفواتير الضريبية (${vatPct()}%). ضريبة المدخلات بتدخلها بإيدك لكل شهر. الرصيد الدائن السابق بيتسحب من نتيجة الشهر اللي قبله وتقدر تعدله.</div>
   <div style="height:8px"></div></div>` + nav('more');
@@ -4325,6 +4362,124 @@ function taxXlsx() {
       rows: pays, sums: [2]
     };
     previewBook('إقرار الضريبة', [sh, sh2], 'اقرار الضريبة - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
+/* ---------- فواتير المشتريات (ضريبة المدخلات) ---------- */
+function fixPurch(d) {
+  let ch = false;
+  if (!Array.isArray(d.purchases)) { d.purchases = []; ch = true; }
+  return ch;
+}
+function purchOf(m) {
+  return (DB.purchases || []).filter(p => !m || mkey(p.d) === m);
+}
+function purchVat(m) {
+  return purchOf(m).reduce((s, p) => s + (+p.vat || 0), 0);
+}
+function editPurchase(id) {
+  const p = id ? (DB.purchases || []).find(x => x.id === id) : { d: today(), sup: '', amt: 0, vat: null };
+  openSheet(id ? 'تعديل فاتورة مشتريات' : 'فاتورة مشتريات', [
+    { l: 'التاريخ', t: 'date', v: p.d },
+    { l: 'المورد', t: 'combo', v: p.sup || '', o: Array.from(new Set((DB.purchases || []).map(x => x.sup).filter(Boolean))) },
+    { l: 'المبلغ (قبل الضريبة)', t: 'num', v: p.amt },
+    { l: 'الضريبة (سيبه فاضي = ' + vatPct() + '%)', t: 'num', v: p.vat == null ? '' : p.vat },
+    { l: 'ملاحظة', t: 'text', v: p.t || '' }
+  ], v => {
+    const amt = n2(v[2]);
+    const vat = (String(v[3]).trim() === '') ? Math.round(amt * vatPct()) / 100 : n2(v[3]);
+    const o = { id: id || uid('PU'), d: v[0], sup: v[1], amt: amt, vat: vat, t: v[4] };
+    if (id) Object.assign(DB.purchases.find(x => x.id === id), o);
+    else { DB.purchases = DB.purchases || []; DB.purchases.push(o); }
+    toast('اتحفظت · ضريبة ' + money(vat));
+  }, id ? () => { DB.purchases = DB.purchases.filter(x => x.id !== id); toast('اتحذفت'); } : null);
+}
+function purchSheet(m) {
+  const ls = purchOf(m).slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+  if (!ls.length) return;
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in" style="max-height:86vh;overflow:auto">
+    <h3>مشتريات ${m ? mlbl(m) : 'كل الشهور'} (${ls.length})</h3>
+    <div class="card tight">
+      ${ls.map(p => `<div class="row" onclick="editPurchase('${p.id}')">
+        <div class="g"><b>${esc(p.sup || 'مورد')}</b><span>${dmy(p.d)} · مبلغ ${money(p.amt)}</span></div>
+        <div class="a num">${money(p.vat)}</div></div>`).join('')}
+      <div class="kv" style="padding:10px 14px"><span>إجمالي ضريبة المدخلات</span><b class="num">${money(ls.reduce((s, p) => s + (+p.vat || 0), 0))}</b></div>
+    </div>
+    <div class="inline"><button class="btn ghost" onclick="closeSheet()">رجوع</button><button class="btn" onclick="editPurchase(null)">+ فاتورة مشتريات</button></div>
+  </div>`;
+  document.body.appendChild(el);
+}
+
+function taxRangeRows(f, t) {
+  return taxRows().filter(x => (!f || (x.m + '-31') >= f) && (!t || (x.m + '-01') <= t));
+}
+function taxInnerRange(f, t) {
+  const rows = taxRangeRows(f, t);
+  const tot = rows.reduce((a, x) => { a.out += x.out; a.inp += x.inp; a.due += x.due; a.paid += x.paid; a.rem += x.rem; return a; }, { out: 0, inp: 0, due: 0, paid: 0, rem: 0 });
+  return `${shHead()}
+    <div class="sh-title">كشف ضريبي — من ${dmy(f)} لـ ${dmy(t)}</div>
+    <div class="sh-meta">
+      <div><span>من / From</span><b class="num">${dmy(f)}</b></div>
+      <div><span>لـ / To</span><b class="num">${dmy(t)}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:11%">الشهر<br>Month</th>
+        <th style="width:13%">ضريبة المبيعات (١)<br>Output VAT</th>
+        <th style="width:13%">ضريبة المدخلات (٢)<br>Input VAT</th>
+        <th style="width:13%">المستحقة (١)-(٢)<br>Due</th>
+        <th style="width:12%">الرصيد السابق<br>Previous</th>
+        <th style="width:12%">النتيجة<br>Result</th>
+        <th style="width:11%">المسدد<br>Paid</th>
+        <th style="width:12%">الرصيد بعد الشهر<br>Balance</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(x => `<tr>
+          <td class="c">${mlbl(x.m)}</td>
+          <td class="c num">${money(x.out)}</td>
+          <td class="c num">${money(x.inp)}</td>
+          <td class="c num">${money(x.due)}</td>
+          <td class="c num">${money(x.prev)}</td>
+          <td class="c num">${money(x.result)}</td>
+          <td class="c num">${money(x.paid)}</td>
+          <td class="c num"><b>${money(x.rem)}</b></td></tr>`).join('') || '<tr><td class="c" colspan="8">مفيش شهور في الفترة دي</td></tr>'}
+      </tbody>
+    </table>
+    <div class="sh-tot"><table>
+      <tr><td>إجمالي ضريبة المبيعات / Output</td><td class="c num">${money(tot.out)}</td></tr>
+      <tr><td>إجمالي ضريبة المدخلات / Input</td><td class="c num">${money(tot.inp)}</td></tr>
+      <tr class="main"><td>إجمالي المستحق / Total due</td><td class="c num">${money(tot.due)}</td></tr>
+      <tr><td>إجمالي المسدد / Paid</td><td class="c num">${money(tot.paid)}</td></tr>
+      <tr class="sub"><td>الرصيد النهائي / Final balance</td><td class="c num">${money(tot.rem)}</td></tr>
+    </table></div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+async function taxPdfRange() {
+  const f = UI.taxFrom || (mkey(today()) + '-01'), t = UI.taxTo || today();
+  await previewPdf('كشف ضريبي', taxInnerRange(f, t), 'كشف ضريبي - ' + String(dmy(f)) + ' لـ ' + String(dmy(t)) + '.pdf');
+}
+function taxXlsxRange() {
+  try {
+    const f = UI.taxFrom || (mkey(today()) + '-01'), t = UI.taxTo || today();
+    const rows = taxRangeRows(f, t);
+    const sh = {
+      name: 'كشف ضريبي', title: 'كشف ضريبي', sub: dmy(f) + ' — ' + dmy(t),
+      cols: [{ h: 'الشهر', w: 12 }, { h: 'ضريبة المبيعات (١)', w: 18, t: 'm' }, { h: 'ضريبة المدخلات (٢)', w: 17, t: 'm' }, { h: 'المستحقة (١)-(٢)', w: 16, t: 'm' }, { h: 'الرصيد السابق', w: 15, t: 'm' }, { h: 'النتيجة', w: 14, t: 'm' }, { h: 'المسدد', w: 13, t: 'm' }, { h: 'الرصيد بعد الشهر', w: 15, t: 'm' }],
+      rows: rows.map(x => [x.m, x.out, x.inp, x.due, x.prev, x.result, x.paid, x.rem]),
+      sums: [1, 2, 3, 5, 6, 7]
+    };
+    const sh2 = {
+      name: 'المشتريات', title: 'فواتير المشتريات', sub: dmy(f) + ' — ' + dmy(t),
+      cols: [{ h: 'التاريخ', w: 13, t: 'd' }, { h: 'المورد', w: 24 }, { h: 'المبلغ', w: 15, t: 'm' }, { h: 'الضريبة', w: 14, t: 'm' }],
+      rows: (DB.purchases || []).filter(p => (!f || String(p.d) >= f) && (!t || String(p.d) <= t)).map(p => [p.d || '', p.sup || '', +p.amt || 0, +p.vat || 0]),
+      sums: [2, 3]
+    };
+    previewBook('كشف ضريبي', [sh, sh2], 'كشف ضريبي - ' + String(dmy(f)) + ' لـ ' + String(dmy(t)) + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
