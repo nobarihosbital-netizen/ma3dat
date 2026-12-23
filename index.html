@@ -242,13 +242,36 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 29;
+const BUILD = 30;
 let DB = null, memOnly = false;
 
+function cleanMails(v) {
+  return String(v || '')
+    .split('|').map(s => s.trim())
+    .filter(s => s && !/trust\.3id@|@gami[l]/i.test(s))
+    .join(' | ');
+}
+function fixEmails(d) {
+  let ch = false;
+  const fix = sig => {
+    if (!sig) return;
+    const c = cleanMails(sig.mails);
+    if (c !== (sig.mails || '')) { sig.mails = c; ch = true; }
+  };
+  if (d.quoteDef) fix(d.quoteDef.sig);
+  (d.quotes || []).forEach(q => fix(q.sig));
+  return ch;
+}
 function load() {
   try {
     const r = localStorage.getItem(KEY);
-    if (r) { const d = JSON.parse(r); if (d && d.v === 1) return d; }
+    if (r) {
+      const d = JSON.parse(r);
+      if (d && d.v === 1) {
+        if (fixEmails(d)) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+        return d;
+      }
+    }
   } catch (e) { memOnly = true; }
   const d = clone(SEED);
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { memOnly = true; }
@@ -1322,10 +1345,21 @@ async function quotePdfBlob(q){
   document.body.appendChild(host);
   const logo=host.querySelector('img.sh-logo');
   if(logo){ try{ const b=await (await fetch('logo.png')).blob(); logo.src=await blobToDataURL(b); }catch(e){} }
-  try{ if(document.fonts && document.fonts.ready) await document.fonts.ready; }catch(e){}
+  try{ if(document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise(r=>setTimeout(r,700))]); }catch(e){}
   await new Promise(r=>setTimeout(r,180));
   const sheet=host.querySelector('.qsheet');
   const W=Math.round(sheet.offsetWidth), H=Math.round(sheet.offsetHeight);
+  const sheetBox=sheet.getBoundingClientRect();
+  const pics=[];
+  for (const el of [...sheet.querySelectorAll('img')]) {
+    try { if (el.decode) await Promise.race([el.decode(), new Promise(r=>setTimeout(r,700))]); } catch(e) {}
+    const r=el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const nw=el.naturalWidth||r.width, nh=el.naturalHeight||r.height;
+    const k=Math.min(r.width/nw, r.height/nh);
+    const w=nw*k, h=nh*k;
+    pics.push({ el, x:(r.left-sheetBox.left)+(r.width-w)/2, y:(r.top-sheetBox.top)+(r.height-h)/2, w, h });
+  }
   const cont=document.createElement('div');
   cont.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
   const st=document.createElement('style'); st.textContent=css; cont.appendChild(st);
@@ -1339,6 +1373,7 @@ async function quotePdfBlob(q){
   const cv=document.createElement('canvas'); cv.width=Math.round(W*sc); cv.height=Math.round(H*sc);
   const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
   cx.drawImage(im,0,0,cv.width,cv.height);
+  for (const pic of pics) { try { cx.drawImage(pic.el, pic.x*sc, pic.y*sc, pic.w*sc, pic.h*sc); } catch (e) {} }
   const jpg=dataURLtoBytes(cv.toDataURL('image/jpeg',0.94));
   return jpegPdf(jpg, cv.width, cv.height);
 }
@@ -1358,6 +1393,7 @@ function qSheetInner(q) {
   const terms = (q.terms && q.terms.some(t => ((t.ar || '') + (t.en || '')).trim())) ? q.terms : qDef().terms;
   const sig = q.sig || qDef().sig;
   const sub = qSub(q), tax = qTax(q), grand = qGrand(q);
+  const items = (q.items || []).filter(it => String(it.desc || '').trim() || Number(it.rate) > 0);
   return `
     <div class="sh-head">
       <img class="sh-logo" src="logo.png" alt="TRUST" onload="try{fitSheet()}catch(e){}" onerror="this.style.display='none'">
@@ -1393,7 +1429,7 @@ function qSheetInner(q) {
         <th style="width:15%">الإجمالي<br>Total</th>
       </tr></thead>
       <tbody>
-        ${(q.items || []).map((it, i) => `<tr>
+        ${items.map((it, i) => `<tr>
           <td class="c num">${i + 1}</td>
           <td>${esc(it.desc || '').replace(/\n/g, '<br>')}</td>
           <td class="c num">${money(it.qty || 0)}</td>
@@ -1485,7 +1521,7 @@ function quoteXlsx(q) {
   if (q.intro) push([{ v: q.intro, s: 0 }], true);
   push([]);
   push([{ v: '#', s: 2 }, { v: 'البيان / Description', s: 2 }, { v: 'الكمية', s: 2 }, { v: 'الوحدة', s: 2 }, { v: 'سعر الوحدة', s: 2 }, { v: 'الإجمالي', s: 2 }], false, 20);
-  (q.items || []).forEach((it, i) => {
+  (q.items || []).filter(it => String(it.desc || '').trim() || Number(it.rate) > 0).forEach((it, i) => {
     push([{ v: i + 1, s: 9 }, { v: it.desc || '', s: 3 }, { v: it.qty || 0, s: 17 }, { v: it.unit || '', s: 9 },
       { v: it.rate || 0, s: 4 }, { v: (it.qty || 0) * (it.rate || 0), s: 4 }]);
   });
