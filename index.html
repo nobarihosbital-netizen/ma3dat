@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 79;
+const BUILD = 80;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4308,7 +4308,7 @@ function editTaxMonth(m) {
   if ((r.pays || []).length) {
     const lst = document.createElement('div');
     lst.style.cssText = 'margin-top:8px;font-size:12px;color:#14284b';
-    lst.innerHTML = r.pays.map(p => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #dde5ef"><span>${dmy(p.d)}${p.t ? ' · ' + esc(p.t) : ''}</span><b>${money(p.a)}</b></div>`).join('');
+    lst.innerHTML = r.pays.map(p => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed #dde5ef"><span style="flex:1">${dmy(p.d)}${p.t ? ' · ' + esc(p.t) : ''}</span><b>${money(p.a)}</b><button class="btn ghost sm" style="width:auto;padding:4px 10px" onclick="delTaxPay('${m}','${p.id}')">حذف</button></div>`).join('');
     host && host.insertBefore(lst, host.querySelector('.inline'));
   }
 }
@@ -4555,6 +4555,16 @@ function editTaxOpen() {
   }, DB.taxOpen ? () => { DB.taxOpen = null; toast('اتشالت — رجع للحساب من الفواتير'); } : null);
 }
 
+function delTaxPay(m, id) {
+  const r = taxMonthRec(m);
+  if (!window.confirm('متأكد إنك عايز تحذف السداد ده؟')) return;
+  r.pays = (r.pays || []).filter(p => p.id !== id);
+  save();
+  toast('اتحذف السداد');
+  closeSheet();
+  setTimeout(() => editTaxMonth(m), 200);
+}
+
 /* ============ sheet / forms ============ */
 let SHEET = null;
 function fhtml(f, i) {
@@ -4580,8 +4590,8 @@ function openSheet(title, fields, onSave, onDelete) {
     <div class="inline" style="margin-top:14px">
       <button class="btn" onclick="sheetSave()">حفظ</button>
       <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+      ${onDelete ? '<button class="btn danger" id="delb" onclick="sheetDel()">حذف</button>' : ''}
     </div>
-    ${onDelete ? '<button class="btn danger" id="delb" style="margin-top:8px" onclick="sheetDel()">حذف</button>' : ''}
   </div>`;
   el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
   document.body.appendChild(el);
@@ -4603,7 +4613,7 @@ function sheetSave() {
 }
 function sheetDel() {
   if (!SHEET) return;
-  if (!SHEET.del) { SHEET.del = 1; $('#delb').textContent = 'متأكد؟ اضغط تاني للحذف'; return; }
+  if (!window.confirm('متأكد إنك عايز تحذف البند ده؟ مش هيرجع تاني.')) return;
   const cb = SHEET.onDelete;
   closeSheet(); cb(); save(); rerender();
 }
