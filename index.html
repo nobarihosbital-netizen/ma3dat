@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 146;
+const BUILD = 147;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4402,8 +4402,10 @@ function inRep(d) {
 /* ---------- تقرير صافي الربح (إجمالي: افتتاحي + حركة الفترة) ---------- */
 function profitCols() {
   const d = repData();
+  const to = String((d.R && d.R.to) || '9999-12-31');
   const cols = d.eqs.map(e => {
-    const op = eqOpenOf(e.id) || { w: 0, d: 0, x: 0 };
+    const opRaw = eqOpenOf(e.id) || { w: 0, d: 0, x: 0 };
+    const op = (!opRaw.until || String(opRaw.until) <= to) ? opRaw : { w: 0, d: 0, x: 0 };
     const w = Math.round((+op.w || 0) + e.w);
     const drv = Math.round((+op.d || 0) + e.d);
     const x = Math.round((+op.x || 0) + e.x);
@@ -4713,6 +4715,15 @@ function repInner() {
     ${S('exp') ? `<div class="sh-sub">المصروفات بأنواعها / Expenses</div>` + tbl('<th>النوع</th><th>المبلغ</th>', expRows, 'مفيش مصروفات') : ''}
     ${S('co') ? `<div class="sh-sub">الشركات / Companies</div>` + tbl('<th>الشركة</th><th>أعمال</th><th>مدفوع</th><th>المتبقي</th>', coRows, 'مفيش شركات') : ''}
     ${d.monthList.length > 1 ? `<div class="sh-sub">بالشهر / By month</div>` + tbl('<th>الشهر</th><th>أعمال</th><th>سواقين</th><th>مصروفات</th><th>الصافي</th><th>الرصيد</th>', mRows, '') : ''}
+    <div class="sh-sub">الإجماليات شاملة الرصيد الافتتاحي / Totals including opening balance</div>
+    ${(() => {
+      const p = profitCols();
+      const hd = `<tr><th>البند</th>${p.cols.map(c => `<th>${esc(c.name)}</th>`).join('')}<th>الإجمالي</th></tr>`;
+      const ln = (lbl, key, bold) => `<tr${bold ? ' style="background:#eef3f9;font-weight:800"' : ''}><td>${lbl}</td>${p.cols.map(c => `<td class="c num">${money(c[key])}</td>`).join('')}<td class="c num">${money(p.tot[key])}</td></tr>`;
+      const sh = p.shares.map(x => `<tr><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td>${p.cols.map(() => '<td class="c num"></td>').join('')}<td class="c num">${money(x.a)}</td></tr>`).join('');
+      return `<table class="sh-tbl"><thead>${hd}</thead><tbody>${ln('إجمالي الأعمال', 'w')}${ln('السواقين', 'drv')}${ln('المصروفات', 'x')}${ln('صافي الربح', 'net', true)}${sh}</tbody></table>
+      <div style="font-size:10.5px;color:#5a6b80;margin:3px 2px 6px;line-height:1.6">الأرقام دي = الرصيد الافتتاحي (لكل معدة بتاريخه) + حركة الفترة، وهي نفس أرقام تقرير «صافي الربح» ونفس «الرصيد الحالي» تحت. الجدول اللي فوق بتاع حركات الفترة بس.</div>`;
+    })()}
     <div class="sh-tot"><table>
       <tr><td>الأعمال / Revenue</td><td class="c num">${money(d.work)}</td></tr>
       <tr><td>مرتبات السواقين / Drivers pay</td><td class="c num">${money(d.drvSal)}</td></tr>
@@ -4777,7 +4788,18 @@ function repXlsx() {
       cols: [{ h: 'الشهر', w: 16 }, { h: 'أعمال', w: 14, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'الصافي', w: 14, t: 'm' }, { h: 'الرصيد', w: 15, t: 'm' }],
       rows: mRowsX, sums: [1, 2, 3, 4]
     };
-    previewBook('تقرير — ' + R.lbl, [s1, s2, s3, s4, s5, s6, s7], 'تقرير - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
+    const pf = profitCols();
+    const s8 = {
+      name: 'الإجماليات', title: 'الإجماليات شاملة الرصيد الافتتاحي', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'البند', w: 26 }].concat(pf.cols.map(c => ({ h: c.name, w: 16, t: 'm' }))).concat([{ h: 'الإجمالي', w: 16, t: 'm' }]),
+      rows: [['إجمالي الأعمال'].concat(pf.cols.map(c => c.w)).concat([pf.tot.w]),
+             ['السواقين'].concat(pf.cols.map(c => c.drv)).concat([pf.tot.drv]),
+             ['المصروفات'].concat(pf.cols.map(c => c.x)).concat([pf.tot.x]),
+             ['صافي الربح'].concat(pf.cols.map(c => c.net)).concat([pf.tot.net])]
+        .concat(pf.shares.map(x => ['نصيب ' + x.n + ' ' + x.p + '%'].concat(pf.cols.map(() => '')).concat([x.a]))),
+      sums: []
+    };
+    previewBook('تقرير — ' + R.lbl, [s1, s2, s3, s4, s5, s6, s7, s8], 'تقرير - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
