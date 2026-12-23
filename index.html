@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 75;
+const BUILD = 76;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4184,11 +4184,11 @@ function taxRows() {
     const out = taxOut(m);
     const inp = taxInput(m, r);
     const due = out - inp;
-    const prev = (r.prev == null || r.prev === '') ? carry : +r.prev;
+    const prev = (r.prev == null || r.prev === '') ? Math.min(0, carry) : +r.prev;
     const result = due - prev;
     const paid = taxPaid(r);
     const rem = result - paid;
-    carry = result;
+    carry = rem;
     return { m: m, r: r, out: out, inp: inp, due: due, prev: prev, result: result, paid: paid, rem: rem, carry: carry };
   });
 }
