@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 132;
+const BUILD = 133;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -366,6 +366,7 @@ function load() {
         if (fixTax(d)) ch = true;
         if (fixPurch(d)) ch = true;
         if (fixEqOpen(d)) ch = true;
+        (d.ledger || []).forEach(r => { if (r.cash === 'custody') { r.cash = 'no'; ch = true; } });
         if (!Array.isArray(d.compOpen)) { d.compOpen = []; ch = true; }
         if (!d.coTax || typeof d.coTax !== 'object') { d.coTax = {}; ch = true; }
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
@@ -396,7 +397,7 @@ const eqOpenOf = id => (DB.eqOpen || []).find(o => o.eq === id) || null;
 /* التواريخ اللي بعد الرصيد الافتتاحي بس هي اللي بتتحسب */
 const eqCut = id => { const o = eqOpenOf(id); return (o && o.until) ? String(o.until) : ''; };
 const isPre = (d, cut) => !!(cut && d && String(d) <= cut);
-const isCustody = r => !!(r && r.cash === 'custody');
+const isCustody = r => !!(r && (r.cash === 'custody' || r.cash === 'no'));
 const coCut = nm => {
   const ls = (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(nm || '').trim() && o.until);
   return ls.length ? ls.map(o => String(o.until)).sort().pop() : '';
@@ -3757,9 +3758,9 @@ function personStmt(pid, m) {
     }
     return r.by === pid ? r : null;
   }).filter(Boolean);
-  const custodyRows = mineExp.filter(r => r.cash === 'custody');
+  const custodyRows = mineExp.filter(r => isCustody(r));
   const custodyTotal = custodyRows.reduce((s2, r) => s2 + (+r.a || 0), 0);
-  const exps = mineExp.filter(r => r.cash !== '1' && r.cash !== 'custody')
+  const exps = mineExp.filter(r => r.cash !== '1' && !isCustody(r))
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
   const cashExps = mineExp.filter(r => r.cash === '1')
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
@@ -4021,7 +4022,7 @@ function personLedger(pid, m) {
   st.exps.forEach(r => rows.push({ d: r.d || '', t: r.t || expType(r), kind: expType(r), eq: r.eq || '', due: +r.a || 0, paid: 0, id: r.id, src: 'exp' }));
   if (st.salary) rows.push({ d: (m ? m + '-01' : ((st.exps[0] || {}).d || today())), t: st.p.drv ? 'مرتب السواق عن أيام الشهر' : 'المرتب', kind: 'مرتب', eq: '', due: st.salary, paid: 0, src: 'sal' });
   st.pays.forEach(x => rows.push({ d: x.d || '', t: x.t || 'دفعة', kind: 'دفعة', eq: '', due: 0, paid: +x.a || 0, id: x.id, src: 'pay' }));
-  (st.custodyRows || []).forEach(r => rows.push({ d: r.d || '', t: r.t || 'فلوس بديتها له يصرفها', kind: 'بدية للصرف', eq: '', due: 0, paid: +r.a || 0, id: r.id, src: 'cust' }));
+  (st.custodyRows || []).forEach(r => rows.push({ d: r.d || '', t: r.t || 'مصروف على حسابه (مش على المعدة)', kind: 'لا تحسب', eq: '', due: 0, paid: +r.a || 0, id: r.id, src: 'cust' }));
   rows.sort((a, b) => String(a.d).localeCompare(String(b.d)) || (a.src === 'pay' ? 1 : -1));
   let run = 0;
   rows.forEach(r => { run += r.due - r.paid; r.bal = run; });
@@ -4159,12 +4160,10 @@ function expFormRender() {
       <div><label>التاريخ (يوم / شهر / سنة)</label>${date3Html('xf_d', EXF.d, "EXF.d=date3Read('xf_d')")}</div>
       <div><label>اللي دفع</label><select id="xf_by" onchange="EXF.by=this.value">${peopleList().map(p => `<option value="${p.id}" ${EXF.by === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
     </div>
-    <div style="margin-top:8px"><label>الفلوس دي جت منين؟</label><select id="xf_cash" onchange="EXF.cash=this.value">
-      <option value="" ${EXF.cash !== 'cash' ? 'selected' : ''}>دفعها من جيبه — تتحسب على حسابه</option>
-      <option value="cash" ${EXF.cash === 'cash' ? 'selected' : ''}>أنا دفعتهاله كاش — مصروف على المعدة، مش محسوب عليه</option>
-      <option value="custody" ${EXF.cash === 'custody' ? 'selected' : ''}>فلوس بديتها له يصرفها — تتحسب في كشفه بس، ومش مصروف على المعدة</option>
+    <div style="margin-top:8px"><label>تحسب ولا لأ؟</label><select id="xf_cash" onchange="EXF.cash=this.value">
+      <option value="" ${EXF.cash !== 'no' ? 'selected' : ''}>تحسب — مصروف على المعدة + على حساب الشخص</option>
+      <option value="no" ${EXF.cash === 'no' ? 'selected' : ''}>لا تحسب — على حساب الشخص بس، ومش مصروف على المعدة</option>
     </select></div>
-    <div style="font-size:11px;color:#5a6b80;margin:4px 4px 0;line-height:1.6">لو المصروف أصلاً متسجل وانت بس سلمته الفلوس، عدّل نفس المصروف واختار «كاش» — مش بتسجل مصروف تاني.</div>
     <div style="margin-top:8px"><label>المعدة (اختياري)</label><select id="xf_eq" onchange="EXF.eq=this.value">
       <option value="">عام (بدون معدة)</option>
       ${DB.equipment.filter(e => e.mode === 'ledger').map(e => `<option value="${e.id}" ${EXF.eq === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
@@ -4203,7 +4202,7 @@ function expFormSave() {
   if (!items.length) { toast('اكتب بند واحد على الأقل'); return; }
   let n = 0;
   items.forEach((r, i) => {
-    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.cash === 'custody' ? '' : (EXF.eq || ''), who: '', cash: EXF.cash === 'custody' ? 'custody' : (EXF.cash === 'cash' ? '1' : '') };
+    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.cash === 'no' ? '' : (EXF.eq || ''), who: '', cash: EXF.cash === 'no' ? 'no' : '' };
     if (i === 0 && EXF.editId) { Object.assign(DB.ledger.find(x => x.id === EXF.editId), o); }
     else { DB.ledger.push(Object.assign({ id: uid('L') }, o)); }
     n++;
@@ -4217,7 +4216,7 @@ function editExpenseTab(id) {
     const r = DB.ledger.find(x => x.id === id);
     if (!r) return;
     expFormOpen(r.d, r.by, r.eq, [{ t: r.t, a: r.a, c: expType(r) }], id);
-    EXF.cash = r.cash === 'custody' ? 'custody' : (r.cash === '1' ? 'cash' : '');
+    EXF.cash = isCustody(r) ? 'no' : '';
   } else {
     expFormOpen(today(), UI.expBy || '', '', null, '');
   }
