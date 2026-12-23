@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 122;
+const BUILD = 124;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3747,7 +3747,13 @@ function drvMonthDue(drvId, m) {
 }
 function personStmt(pid, m) {
   const p = personById(pid) || {};
-  const mineExp = expAll().filter(r => r.by === pid && (!m || mkey(r.d) === m));
+  const mineExp = expAll().filter(r => (!m || mkey(r.d) === m)).map(r => {
+    if (r.split && r.split.length) {
+      const sp = r.split.find(x => x.pid === pid);
+      return sp ? Object.assign({}, r, { a: +sp.a || 0, _part: true }) : null;
+    }
+    return r.by === pid ? r : null;
+  }).filter(Boolean);
   const exps = mineExp.filter(r => r.cash !== '1')
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
   const cashExps = mineExp.filter(r => r.cash === '1')
@@ -3769,6 +3775,44 @@ function expMonthNav(m) {
     <button class="btn ghost sm" style="width:auto;padding:8px 14px" onclick="UI.expM='${shiftMonth(m, 1)}';render()">›</button>
     ${m ? `<button class="btn ghost sm" style="width:auto;padding:8px 10px" onclick="UI.expM='';render()">الكل</button>` : ''}
   </div>`;
+}
+function editExpSplit(id) {
+  const r = DB.ledger.find(x => x.id === id); if (!r) return;
+  const rows = (r.split && r.split.length) ? r.split.map(x => ({ pid: x.pid, a: x.a })) : [{ pid: r.by || (peopleList()[0] || {}).id, a: r.a }];
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  const render1 = () => {
+    const tot = rows.reduce((s2, x) => s2 + (+x.a || 0), 0);
+    el.innerHTML = `<div class="in" style="max-height:90vh;overflow:auto">
+      <h3>توزيع الحركة على أكتر من شخص</h3>
+      <div class="kv"><span>إجمالي الحركة</span><b class="num">${money(r.a)}</b></div>
+      ${rows.map((x, i) => `<div class="qbar2" style="margin-top:8px">
+        <div><label>الشخص</label><select id="sp_p_${i}" onchange="1">${peopleList().map(p => `<option value="${p.id}" ${x.pid === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+        <div><label>المبلغ</label><input id="sp_a_${i}" type="text" inputmode="decimal" value="${x.a || ''}" oninput="1"></div>
+      </div>`).join('')}
+      <div class="kv" style="margin-top:8px"><span>مجموع التوزيع</span><b class="num ${Math.abs(tot - (+r.a || 0)) > 0.5 ? 'warn' : 'pos'}">${money(tot)}</b></div>
+      <div class="inline" style="margin-top:10px">
+        <button class="btn ghost" id="sp_add">+ شخص تاني</button>
+        <button class="btn" id="sp_save">حفظ التوزيع</button>
+        <button class="btn ghost" id="sp_clear">إلغاء التوزيع (الحركة على اللي دفعها)</button>
+        <button class="btn ghost" id="sp_cancel">إلغاء</button>
+      </div></div>`;
+    el.querySelector('#sp_save').onclick = () => {
+      const out = rows.map((x, i) => ({ pid: el.querySelector('#sp_p_' + i).value, a: n2(el.querySelector('#sp_a_' + i).value) })).filter(x => x.a);
+      const t = out.reduce((s2, x) => s2 + x.a, 0);
+      if (Math.abs(t - (+r.a || 0)) > 0.5) { toast('مجموع التوزيع لازم يساوي مبلغ الحركة'); return; }
+      r.split = out; closeSheet(); save(); rerender(); toast('اتحفظ التوزيع');
+    };
+    el.querySelector('#sp_add').onclick = () => {
+      rows.forEach((x, i) => { x.pid = el.querySelector('#sp_p_' + i).value; x.a = n2(el.querySelector('#sp_a_' + i).value); });
+      rows.push({ pid: (peopleList()[0] || {}).id, a: 0 });
+      render1();
+    };
+    el.querySelector('#sp_clear').onclick = () => { r.split = []; closeSheet(); save(); rerender(); toast('اتشال التوزيع'); };
+    el.querySelector('#sp_cancel').onclick = () => closeSheet();
+  };
+  render1();
+  document.body.appendChild(el);
 }
 function editPersonPay(id, pid) {
   const x = id ? (DB.personPays || []).find(y => y.id === id) : { pid: pid || (peopleList()[0] || {}).id, d: today(), a: 0, t: '' };
@@ -4134,6 +4178,7 @@ function expFormRender() {
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="expFormSave()">حفظ</button>
       <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+      ${EXF.editId ? '<button class="btn ghost" onclick="closeSheet();editExpSplit(\'' + EXF.editId + '\')">توزيع على أكتر من شخص</button>' : ''}
       ${EXF.editId ? '<button class="btn danger" onclick="expFormDelete()">حذف</button>' : ''}
     </div>
   </div>`;
