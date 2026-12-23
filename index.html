@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 103;
+const BUILD = 104;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4282,6 +4282,8 @@ function repData() {
     d: openLs.reduce((s, o) => s + (+o.d || 0), 0),
     x: openLs.reduce((s, o) => s + (+o.x || 0), 0)
   };
+  const openByEq = openLs.map(o => ({ name: (eqById(o.eq) || {}).name || 'معدة', until: String(o.until), net: Math.round((+o.w || 0) - (+o.d || 0) - (+o.x || 0)) }));
+  const openDates = Array.from(new Set(openByEq.map(x => x.until))).sort();
   const moves = led.length + dls.length;
   const preNet = preWork - preDrv - preDrvDays - preExp;
   const preCount = preRowsL.length + dlsAll.filter(l => l.eq && isPre(l.d, eqCut(l.eq))).length;
@@ -4293,7 +4295,7 @@ function repData() {
     const oNet = (op && op.until && String(op.until) <= String(R.to || '9999-12-31')) ? R2((+op.w || 0) - (+op.d || 0) - (+op.x || 0)) : 0;
     return Object.assign({}, e, { w: R2(e.w), d: R2(e.d), x: R2(e.x), net: R2(e.net), o: oNet, netAll: R2(e.net) + oNet });
   });
-  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, lockedInvCount, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: Math.round(openNet), currentBal: Math.round(openNet + netR) };
+  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, lockedInvCount, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: Math.round(openNet), currentBal: Math.round(openNet + netR), openByEq: openByEq, openDates: openDates };
 }
 function vRep() {
   const R = repRange();
@@ -4317,7 +4319,8 @@ function vRep() {
     </div>
     ${pshare(d.net).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
     <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
-    ${d.openNet ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>الأساس الافتتاحي (داخل الفترة)</span><b class="num">${money(d.openNet)}</b></div>` : ''}
+    ${d.openNet ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>${d.openDates.length > 1 ? 'الأساس الافتتاحي (لكل معدة تاريخها)' : 'الأساس الافتتاحي حتى ' + dmy(d.openDates[0] || '') + ' (داخل الفترة)'}</span><b class="num">${money(d.openNet)}</b></div>
+    ${d.openByEq.length ? `<div style="font-size:11px;color:#5a6b80;line-height:1.8;margin:2px 4px 0">${d.openByEq.map(x => esc(x.name) + ': حتى ' + dmy(x.until)).join(' · ')} — الحركات اللي بعد تاريخ كل معدة بس هي اللي بتتحسب.</div>` : ''}` : ''}
     ${d.preCount ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي (مش محسوبة) — ${d.preCount} حركة</span><b class="num">${money(d.preNet)}</b></div>` : ''}
     <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">الرصيد الحالي = الأساس + صافي حركات الفترة</span><b class="num" style="font-size:15px">${money(d.currentBal)}</b></div>
   </div>
@@ -4330,7 +4333,8 @@ function vRep() {
       ${d.openSum.n ? 'الأرصدة الافتتاحية مسجلة كأساس (' + money(Math.round(d.openSum.w - d.openSum.d - d.openSum.x)) + ') ومش بتتحسب مع حركة الفترة.' : ''}
     </div></div>` : ''}
   ${d.openSum.n ? `<div class="card" style="background:#f7f9fc">
-    <div class="kv"><span>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} — أساس داخل حساب الفترة</span><b class="num">${money(d.openNet)}</b></div>
+    <div class="kv"><span>${d.openDates.length > 1 ? 'أرصدة افتتاحية بتواريخ مختلفة لكل معدة' : 'أرصدة افتتاحية حتى ' + dmy(d.openSum.until)} — أساس داخل حساب الفترة</span><b class="num">${money(d.openNet)}</b></div>
+    ${d.openByEq.map(x => `<div style="font-size:11.5px;color:#5a6b80;padding:0 12px;line-height:1.8">${esc(x.name)}: حتى ${dmy(x.until)} · صافي ${money(x.net)}</div>`).join('')}
     <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(Math.round(d.openSum.w))} · سواقين ${money(Math.round(d.openSum.d))} · مصروفات ${money(Math.round(d.openSum.x))} — الحركات اللي قبل التاريخ ده مش بتتحسب تاني، واللي بعده بتتضاف عليه.</div>
   </div>` : ''}
   <div class="sec">الأقسام اللي تدخل في التقرير</div>
@@ -4377,7 +4381,7 @@ function repInner() {
       <tr><td>مدفوعات الشركات / Collections</td><td class="c num">${money(d.paidCo)}</td></tr>
       <tr><td>فواتير / Invoices</td><td class="c num">${money(d.invTot)} (${d.invs.length})</td></tr>
       ${pshare(d.net).map(x => `<tr class="sub"><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
-      ${d.openNet ? `<tr><td>الأساس الافتتاحي حتى ${dmy(d.openSum.until)} (داخل الفترة) / Opening basis</td><td class="c num">${money(d.openNet)}</td></tr>` : ''}
+      ${d.openNet ? `<tr><td>الأساس الافتتاحي ${d.openDates.length > 1 ? '(تواريخ مختلفة لكل معدة: ' + d.openByEq.map(x => esc(x.name) + ' ' + dmy(x.until)).join(' · ') + ')' : 'حتى ' + dmy(d.openSum.until)} (داخل الفترة) / Opening basis</td><td class="c num">${money(d.openNet)}</td></tr>` : ''}
       ${d.preCount ? `<tr><td>حركات قبل الرصيد الافتتاحي (مش محسوبة) / Before opening (excluded)</td><td class="c num">${money(d.preNet)}</td></tr>` : ''}
       <tr class="main"><td>الرصيد الحالي = الأساس + صافي حركات الفترة / Current balance</td><td class="c num">${money(d.currentBal)}</td></tr>
       ${d.moves ? '' : '<tr><td>مفيش حركات مسجلة في الفترة / No entries in period</td><td class="c num"></td></tr>'}
