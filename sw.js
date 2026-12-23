@@ -1,4 +1,4 @@
-const CACHE = 'ma3dat-v33';
+const CACHE = 'ma3dat-v34';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logo.png'];
 
 self.addEventListener('install', e => {
