@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 138;
+const BUILD = 139;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4690,9 +4690,11 @@ function taxRows() {
     const out = taxOut(m);
     const inp = taxInput(m, r);
     const due = out - inp;
-    const credit = (r.prev == null || r.prev === '') ? Math.max(0, -carry) : Math.abs(+r.prev || 0);
-    const prev = -credit;
-    const result = due - credit;
+    /* الرصيد الجاري بيتنقل بالاتجاهين: عليه أو له */
+    const explicitPrev = !(r.prev == null || r.prev === '');
+    const prev = explicitPrev ? -Math.abs(+r.prev || 0) : carry;
+    const credit = Math.max(0, -prev);
+    const result = due + prev;
     const paid = taxPaid(r);
     let rem = result - paid;
     carry = rem;
