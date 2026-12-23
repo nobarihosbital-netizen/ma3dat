@@ -243,7 +243,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 35;
+const BUILD = 36;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -770,7 +770,7 @@ function vEid() {
   <div class="card">
     <div class="h"><span class="lbl">طالع لـ ابو جبل<br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Out to Abu Gabal</span></span><span class="val num" style="${big}">${money(t.out)}</span></div>
     <div class="h"><span class="lbl">الواصل لـ عيد عبدالسلام<br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Received by Eid Abdelsalam</span></span><span class="val num" style="${big}">${money(t.inn)}</span></div>
-    <div class="h" style="border-top:2px solid var(--line);margin-top:4px;padding-top:10px"><span class="lbl"><b style="color:var(--ink)">الغرق</b><br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Difference</span></span><span class="val num ${t.diff > 0 ? 'warn' : t.diff < 0 ? 'pos' : ''}" style="${big};font-size:24px">${money(t.diff)}</span></div>
+    <div class="h" style="border-top:2px solid var(--line);margin-top:4px;padding-top:10px"><span class="lbl"><b style="color:var(--ink)">الفرق</b><br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Difference</span></span><span class="val num ${t.diff > 0 ? 'warn' : t.diff < 0 ? 'pos' : ''}" style="${big};font-size:24px">${money(t.diff)}</span></div>
     <div class="kv" style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px"><span>الرصيد / Balance</span><b class="num">${money(L.closing)}</b></div>
     ${per ? `<div style="font-size:11.5px;color:var(--mut);margin-top:6px">الأرقام دي على الفترة المختارة: ${esc(per)}${L.opening ? ' · رصيد قبلها ' + money(L.opening) : ''}</div>` : ''}
   </div>
@@ -797,7 +797,7 @@ function vEid() {
         <td class="n num"><b dir="ltr" style="display:inline-block">${money(x.after)}</b><span dir="ltr" style="display:block;font-size:9px;color:var(--mut);font-weight:400;white-space:nowrap">قبله <bdi dir="ltr">${money(x.before)}</bdi></span></td></tr>`).join('')}</tbody>
       <tfoot>
         <tr><td colspan="2"><b>الإجمالي / Total</b></td><td class="n num"><b>${money(t.out)}</b></td><td class="n num"><b>${money(t.inn)}</b></td><td class="n num"><b>${money(L.closing)}</b></td></tr>
-        <tr><td colspan="2"><b>الغرق / Difference</b></td><td class="n num" colspan="3"><b>${money(t.diff)}</b></td></tr>
+        <tr><td colspan="2"><b>الفرق / Difference</b></td><td class="n num" colspan="3"><b>${money(t.diff)}</b></td></tr>
       </tfoot>
     </table></div>` : `<div style="padding:18px 12px;text-align:center;color:var(--mut);font-size:13.5px">${per ? 'مفيش حركات في الفترة دي — اضغط «كل الفترة» تشوف الكل.' : 'مفيش حركات لسه — اضغط «+ حركة» تحت.'}</div>`}
   </div>
@@ -1467,7 +1467,7 @@ function eidXlsx(L, t, per, sigPic) {
   if (per) push([{ v: '', s: 0 }, { v: 'رصيد قبل الفترة', s: 12 }, { v: '', s: 13 }, { v: '', s: 13 }, { v: L.opening, s: 13 }, { v: '', s: 13 }]);
   push([{ v: '', s: 0 }, { v: 'إجمالي طالع / Total Out', s: 12 }, { v: t.out, s: 13 }, { v: '', s: 13 }, { v: '', s: 13 }, { v: '', s: 13 }]);
   push([{ v: '', s: 0 }, { v: 'إجمالي الواصل / Total In', s: 12 }, { v: '', s: 13 }, { v: t.inn, s: 13 }, { v: '', s: 13 }, { v: '', s: 13 }]);
-  push([{ v: '', s: 0 }, { v: 'الغرق / Difference', s: 14 }, { v: t.diff, s: 15 }, { v: '', s: 15 }, { v: '', s: 15 }, { v: '', s: 15 }]);
+  push([{ v: '', s: 0 }, { v: 'الفرق / Difference', s: 14 }, { v: t.diff, s: 15 }, { v: '', s: 15 }, { v: '', s: 15 }, { v: '', s: 15 }]);
   push([{ v: '', s: 0 }, { v: 'الرصيد / Balance', s: 14 }, { v: '', s: 15 }, { v: '', s: 15 }, { v: L.closing, s: 15 }, { v: '', s: 15 }]);
   push();
   push();
@@ -1977,7 +1977,7 @@ function eidSheetInner(L, t, per) {
         ${per ? `<tr><td>رصيد قبل الفترة / Opening balance</td><td class="c num">${money(L.opening)}</td></tr>` : ''}
         <tr class="main"><td>إجمالي طالع ل ابو جبل / Total Out</td><td class="c num">${money(t.out)}</td></tr>
         <tr><td>إجمالي الواصل ل عيد عبدالسلام / Total In</td><td class="c num">${money(t.inn)}</td></tr>
-        <tr><td>الغرق / Difference</td><td class="c num">${money(t.diff)}</td></tr>
+        <tr><td>الفرق / Difference</td><td class="c num">${money(t.diff)}</td></tr>
         <tr class="sub"><td>الرصيد / Balance</td><td class="c num">${money(L.closing)}</td></tr>
       </table>
     </div>
@@ -2394,7 +2394,7 @@ function exportCsv(kind) {
     L.rows.forEach(x => rows.push([x.r.d, x.r.t, x.r.out, x.r.in, x.after, x.before]));
     const t = eidSums(L.rows.map(x => x.r));
     rows.push(['الإجمالي', '', t.out, t.inn, L.closing, '']);
-    rows.push(['الغرق', '', t.diff, '', '', '']);
+    rows.push(['الفرق', '', t.diff, '', '', '']);
   } else {
     rows = [['السواق', 'التاريخ', 'النوع', 'اليومية', 'ساعات إضافي', 'سعر الساعة', 'الإجمالي', 'ملاحظة']];
     DB.driverLines.forEach(l => { const d = DB.drivers.find(x => x.id === l.drv) || {}; rows.push([d.name, l.d, l.k, l.daily, l.ot, l.r, l.k === 'pay' ? -l.daily : l.daily + l.ot * l.r, l.t]); });
