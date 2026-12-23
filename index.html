@@ -215,6 +215,22 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
   .qsheet .sh-tbl tr,.qsheet .sh-tot tr,.qsheet .sh-sign,.qsheet .sh-t{break-inside:avoid;page-break-inside:avoid}
   .qsheet .sh-tbl thead{display:table-header-group}
 }
+
+/* quick entry grid */
+.qgrid{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.qrow{border-bottom:1px solid var(--line);padding:9px 10px}
+.qrow:last-child{border-bottom:0}
+.qrow.saved{background:#f5faf6}
+.qrow .qd{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;margin-bottom:6px;color:var(--mut)}
+.qrow .qd b{font-size:13px;color:var(--ink)}
+.qrow .qi{display:grid;grid-template-columns:1fr 1fr 1.25fr 1fr;gap:6px}
+.qrow .qi input,.qrow .qi select{width:100%;padding:9px 4px;border:1px solid var(--line);border-radius:9px;font-size:13px;background:#fff;text-align:center;font-family:inherit;color:var(--ink)}
+.qrow .qi input:focus,.qrow .qi select:focus{outline:2px solid #14284b33;border-color:#14284b}
+.qrow .qres{font-size:11.5px;margin-top:5px;color:var(--mut);text-align:left}
+.qrow .qres b{color:#14284b}
+.qhdr{display:grid;grid-template-columns:1fr 1fr 1.25fr 1fr;gap:6px;font-size:10.5px;color:var(--mut);padding:8px 10px;background:#f4f7fa;border-bottom:1px solid var(--line)}
+.qhdr span{text-align:center}
+.qbar2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 </style>
 </head>
 <body>
@@ -243,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 40;
+const BUILD = 42;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -323,7 +339,9 @@ const vatMonths = () => {
 };
 const drvDue = id => DB.driverLines.filter(l => l.drv === id)
   .reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
-const drvPaid = id => DB.driverLines.filter(l => l.drv === id && l.k === 'pay').reduce((s, l) => s + l.daily, 0);
+const drvPaid = id => DB.driverLines.filter(l => l.drv === id && l.k === 'pay').reduce((s, l) => s + (+l.daily || 0), 0);
+const drvAdv = id => DB.driverLines.filter(l => l.drv === id && l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
+const drvNet = id => drvDue(id) - drvPaid(id) - drvAdv(id);
 const rentCalc = r => {
   const billed = r.days.reduce((s, d) => s + d.q.reduce((t, q, i) => t + q * (r.units[i] ? r.units[i].rate : 0), 0), 0);
   const extras = (r.extras || []).reduce((s, e) => s + e.a, 0);
@@ -641,19 +659,20 @@ function vCustOne(name) {
 }
 
 function vDrv() {
-  const rows = DB.drivers.map(d => ({ d, due: drvDue(d.id), paid: drvPaid(d.id) }));
-  const tot = rows.reduce((a, r) => { a.due += r.due; a.paid += r.paid; return a; }, { due: 0, paid: 0 });
+  const rows = DB.drivers.map(d => ({ d, due: drvDue(d.id), paid: drvPaid(d.id), adv: drvAdv(d.id) }));
+  const tot = rows.reduce((a, r) => { a.due += r.due; a.paid += r.paid; a.adv += r.adv; return a; }, { due: 0, paid: 0, adv: 0 });
   return hdr('السواقين', 'الساعات والإضافي واليومية') + `<div class="wrap">
   <div class="card">
     <div class="h"><span class="lbl">إجمالي المستحق</span><span class="val num">${money(tot.due)}</span></div>
     <div class="kv"><span>المدفوع</span><b class="num pos">${money(tot.paid)}</b></div>
-    <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.due - tot.paid)}</b></div>
+    <div class="kv"><span>السلف</span><b class="num warn">${money(tot.adv)}</b></div>
+    <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.due - tot.paid - tot.adv)}</b></div>
   </div>
   <div class="card tight">
   ${rows.map(o => `<div class="tile" style="cursor:pointer" onclick="drvAllSheet('${o.d.id}')">
     <div class="nm" style="flex:1"><b>${esc(o.d.name)}</b><span>${o.d.daily ? 'يومية ' + money(o.d.daily) : 'سعر الساعة ' + money(o.d.otRate)}${o.d.daily ? ' · إضافي ' + money(o.d.otRate) : ''} · كل الأيام</span></div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-      <div class="amt num ${o.due - o.paid > 0 ? 'warn' : 'pos'}">${money(o.due - o.paid)}<small>متبقي</small></div>
+      <div class="amt num ${o.due - o.paid - o.adv > 0 ? 'warn' : 'pos'}">${money(o.due - o.paid - o.adv)}<small>متبقي</small></div>
       <a class="btn ghost sm" href="#/drv/${o.d.id}" onclick="event.stopPropagation()" style="text-decoration:none">صفحة السواق</a>
     </div></div>`).join('')}
   </div>
@@ -668,8 +687,9 @@ function vDrvOne(id) {
   const all = DB.driverLines.filter(l => l.drv === id && inMonth(l.d));
   const days = all.filter(l => l.k === 'day');
   const due = all.reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
-  const paid = all.filter(l => l.k === 'pay').reduce((s, l) => s + l.daily, 0);
-  const hrs = days.reduce((s, l) => s + l.ot, 0);
+  const paid = all.filter(l => l.k === 'pay').reduce((s, l) => s + (+l.daily || 0), 0);
+  const adv = all.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
+  const hrs = days.reduce((s, l) => s + (+l.ot || 0), 0);
   const KIND = { day: ['يوم', '#1f4e79'], add: ['إضافة', '#3b3f8f'], pay: ['دفعة', '#a2540f'] };
   const eqNm = id => (DB.equipment.find(e => e.id === id) || {}).name || '';
   const byEq = {};
@@ -684,12 +704,21 @@ function vDrvOne(id) {
   <div class="card">
     <div class="grid g2">
       <div class="stat big"><span class="k">المستحق</span><span class="v num">${money(due)}</span></div>
-      <div class="stat big"><span class="k">المتبقي</span><span class="v num ${due - paid > 0 ? 'warn' : 'pos'}">${money(due - paid)}</span></div>
+      <div class="stat big"><span class="k">المتبقي بعد المدفوع والسلف</span><span class="v num ${due - paid - adv > 0 ? 'warn' : 'pos'}">${money(due - paid - adv)}</span></div>
     </div>
     <div class="grid g3" style="margin-top:8px">
       <div class="stat" onclick="drvAllSheet('${id}')" style="cursor:pointer"><span class="k">أيام</span><span class="v num">${days.length}</span></div>
       <div class="stat"><span class="k">ساعات إضافي</span><span class="v num">${money(hrs)}</span></div>
       <div class="stat"><span class="k">مدفوع</span><span class="v num">${money(paid)}</span></div>
+    </div>
+    <div class="grid g2" style="margin-top:8px">
+      <div class="stat"><span class="k">سلف وعهد</span><span class="v num warn">${money(adv)}</span></div>
+      <div class="stat"><span class="k">عدد السلف</span><span class="v num">${all.filter(l => l.k === 'adv').length}</span></div>
+    </div>
+    <div class="inline" style="margin-top:10px">
+      <button class="btn" onclick="location.hash='#/quick/${id}'">إدخال سريع (شهر كامل)</button>
+      <button class="btn ghost sm" onclick="repeatDLine('${id}')">كرر آخر سطر</button>
+      <button class="btn ghost sm" onclick="editDLine(null,'${id}',{k:'adv',daily:0,r:${d.otRate || 0}})">+ سلفة</button>
     </div>
   </div>
   ${eqList.length ? `<div class="card tight">
@@ -2230,21 +2259,23 @@ function sysSheets() {
   });
   S.push({
     name: 'السواقين', title: 'السواقين', sub: 'الساعات والإضافي واليومية',
-    cols: [{ h: 'السائق', w: 22 }, { h: 'اليومية', w: 13, t: 'm' }, { h: 'سعر الساعة', w: 13, t: 'm' }, { h: 'المستحق', w: 15, t: 'm' }, { h: 'المدفوع', w: 15, t: 'm' }, { h: 'المتبقي', w: 15, t: 'm' }],
-    rows: DB.drivers.map(d => { const due = drvDue(d.id), paid = drvPaid(d.id); return [d.name, (+d.daily || 0), (+d.otRate || 0), due, paid, due - paid]; }),
-    sums: [3, 4, 5]
+    cols: [{ h: 'السائق', w: 22 }, { h: 'اليومية', w: 13, t: 'm' }, { h: 'سعر الساعة', w: 13, t: 'm' }, { h: 'المستحق', w: 15, t: 'm' }, { h: 'المدفوع', w: 15, t: 'm' }, { h: 'السلف', w: 15, t: 'm' }, { h: 'المتبقي', w: 15, t: 'm' }],
+    rows: DB.drivers.map(d => { const due = drvDue(d.id), paid = drvPaid(d.id), adv = drvAdv(d.id); return [d.name, (+d.daily || 0), (+d.otRate || 0), due, paid, adv, due - paid - adv]; }),
+    sums: [3, 4, 5, 6]
   });
   const dName = id => ((DB.drivers.find(d => d.id === id) || {}).name || '');
   const dls = DB.driverLines.slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
   S.push({
     name: 'حركات السواقين', title: 'حركات السواقين', sub: 'اليوميات والساعات والدفعات',
-    cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'السائق', w: 18 }, { h: 'المعدة', w: 18 }, { h: 'من الساعة', w: 11 }, { h: 'لـ الساعة', w: 11 }, { h: 'النوع', w: 9 }, { h: 'الساعات', w: 10, t: 'n' }, { h: 'إضافي', w: 9, t: 'n' }, { h: 'سعر الساعة', w: 12, t: 'm' }, { h: 'اليومية', w: 12, t: 'm' }, { h: 'المستحق', w: 13, t: 'm' }, { h: 'المدفوع', w: 13, t: 'm' }],
+    cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'السائق', w: 18 }, { h: 'المعدة', w: 18 }, { h: 'من الساعة', w: 11 }, { h: 'لـ الساعة', w: 11 }, { h: 'النوع', w: 9 }, { h: 'الساعات', w: 10, t: 'n' }, { h: 'إضافي', w: 9, t: 'n' }, { h: 'سعر الساعة', w: 12, t: 'm' }, { h: 'اليومية', w: 12, t: 'm' }, { h: 'المستحق', w: 13, t: 'm' }, { h: 'المدفوع', w: 13, t: 'm' }, { h: 'السلف', w: 13, t: 'm' }],
     rows: dls.map(l => {
-      const pay = l.k === 'pay';
+      const pay = l.k === 'pay', adv = l.k === 'adv';
       const hrs = hrsBetween(l.from, l.to);
-      return [l.d || '', dName(l.drv), l.eq ? ((DB.equipment.find(e => e.id === l.eq) || {}).name || '') : '', l.from || '', l.to || '', pay ? 'دفعة' : 'يوم', (hrs == null ? '' : hrs), (+l.ot || 0), (+l.r || 0), (+l.daily || 0), pay ? 0 : ((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)), pay ? (+l.daily || 0) : 0];
+      const kind = pay ? 'دفعة' : adv ? 'سلفة' : 'يوم';
+      const earn = (pay || adv) ? 0 : ((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0));
+      return [l.d || '', dName(l.drv), l.eq ? ((DB.equipment.find(e => e.id === l.eq) || {}).name || '') : '', l.from || '', l.to || '', kind, (hrs == null ? '' : hrs), ((pay || adv) ? 0 : (+l.ot || 0)), (+l.r || 0), (+l.daily || 0), earn, pay ? (+l.daily || 0) : 0, adv ? (+l.daily || 0) : 0];
     }),
-    sums: [10, 11]
+    sums: [10, 11, 12]
   });
   const cr = custRows();
   S.push({
@@ -2710,17 +2741,19 @@ async function eqXlsx(id) {
 function drvAllLines(id) {
   const ls = DB.driverLines.filter(l => l.drv === id)
     .sort((a, b) => String(b.d || '9999-99-99').localeCompare(String(a.d || '9999-99-99')));
-  const due = ls.reduce((s, l) => s + (l.k === 'pay' ? 0 : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)), 0);
+  const earn = l => (l.k === 'day' || l.k === 'add' || !l.k) ? ((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)) : 0;
+  const due = ls.reduce((s, l) => s + earn(l), 0);
   const paid = ls.filter(l => l.k === 'pay').reduce((s, l) => s + (+l.daily || 0), 0);
-  const days = ls.filter(l => l.k !== 'pay').length;
-  const hrs = ls.reduce((s, l) => s + (l.k === 'pay' ? 0 : (+l.ot || 0)), 0);
-  return { ls, due, paid, days, hrs, rem: due - paid };
+  const adv = ls.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
+  const days = ls.filter(l => l.k === 'day' || l.k === 'add' || !l.k).length;
+  const hrs = ls.reduce((s, l) => s + (l.k === 'pay' || l.k === 'adv' ? 0 : (+l.ot || 0)), 0);
+  return { ls, due, paid, adv, days, hrs, rem: due - paid - adv };
 }
 const eqName = k => (DB.equipment.find(e => e.id === k) || {}).name || '';
 function drvAllSheet(id) {
   const d = DB.drivers.find(x => x.id === id); if (!d) return;
   const st = drvAllLines(id);
-  const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة' };
+  const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة', adv: 'سلفة' };
   closeSheet();
   window.__boxDrv = id;
   const el = document.createElement('div');
@@ -2732,18 +2765,19 @@ function drvAllSheet(id) {
       <div class="stat"><span class="k">ساعات إضافي</span><span class="v num">${money(st.hrs)}</span></div>
       <div class="stat"><span class="k">المستحق</span><span class="v num">${money(st.due)}</span></div>
     </div>
-    <div class="grid g2" style="margin-top:8px">
+    <div class="grid g3" style="margin-top:8px">
       <div class="stat"><span class="k">مدفوع</span><span class="v num pos">${money(st.paid)}</span></div>
+      <div class="stat"><span class="k">سلف</span><span class="v num warn">${money(st.adv)}</span></div>
       <div class="stat"><span class="k">المتبقي</span><span class="v num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</span></div>
     </div>
     <div class="sec" style="margin:12px 0 6px">الحركات (${st.ls.length})</div>
     <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">
       ${st.ls.map(l => {
-        const tot = l.k === 'pay' ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0);
+        const tot = (l.k === 'pay' || l.k === 'adv') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0);
         return `<div class="row" onclick="editDLine('${l.id}')" style="border-bottom:1px solid var(--line)">
           <div class="g"><b>${dmy(l.d)} · ${esc(KIND[l.k] || l.k)}${l.eq ? ' · ' + esc(eqName(l.eq)) : ''}</b>
           <span>${[(l.k !== 'pay' && l.from && l.to) ? (l.from + ' – ' + l.to) : '', (l.k !== 'pay' && l.ot) ? money(l.ot) + ' س إضافي × ' + money(l.r) : '', l.t ? esc(l.t) : ''].filter(Boolean).join(' · ') || '—'}</span></div>
-          <div class="a num ${l.k === 'pay' ? 'pos' : ''}">${money(tot)}</div></div>`;
+          <div class="a num ${(l.k === 'pay' || l.k === 'adv') ? 'pos' : ''}">${money(tot)}</div></div>`;
       }).join('') || '<div class="empty">مفيش أيام مسجلة</div>'}
     </div>
     <div class="inline" style="margin-top:12px">
@@ -2762,7 +2796,7 @@ function drvAllSheet(id) {
 function drvSheetInner(id) {
   const d = DB.drivers.find(x => x.id === id); if (!d) throw new Error('السواق مش موجود');
   const st = drvAllLines(id);
-  const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة' };
+  const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة', adv: 'سلفة' };
   return `${shHead()}
     <div class="sh-title">كل أيام ${esc(d.name)} — All Days</div>
     <div class="sh-meta">
@@ -2788,7 +2822,7 @@ function drvSheetInner(id) {
           <td>${esc(l.eq ? eqName(l.eq) : (l.t || ''))}</td>
           <td class="c num">${(l.k !== 'pay' && l.ot) ? money(l.ot) : ''}</td>
           <td class="c num">${money(l.daily)}</td>
-          <td class="c num">${money(l.k === 'pay' ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</td></tr>`).join('')}
+          <td class="c num">${money((l.k === 'pay' || l.k === 'adv') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</td></tr>`).join('')}
         ${st.ls.length ? '' : '<tr><td class="c" colspan="7">مفيش أيام مسجلة</td></tr>'}
       </tbody>
     </table>
@@ -2796,6 +2830,7 @@ function drvSheetInner(id) {
       <table>
         <tr class="main"><td>المستحق / Total Due</td><td class="c num">${money(st.due)}</td></tr>
         <tr><td>المدفوع / Paid</td><td class="c num">${money(st.paid)}</td></tr>
+        <tr><td>السلف / Advances</td><td class="c num">${money(st.adv)}</td></tr>
         <tr class="sub"><td>المتبقي / Remaining</td><td class="c num">${money(st.rem)}</td></tr>
       </table>
     </div>
@@ -2815,15 +2850,169 @@ async function drvXlsx(id) {
   try {
     toast('بنجهّز الإكسل…');
     const st = drvAllLines(id);
-    const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة' };
+    const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة', adv: 'سلفة' };
     const sh = {
       name: 'كل الأيام', title: 'كل أيام ' + d.name, sub: 'كل الشهور',
       cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'النوع', w: 10 }, { h: 'من الساعة', w: 11 }, { h: 'لـ الساعة', w: 11 }, { h: 'المعدة', w: 20 }, { h: 'ساعات إضافي', w: 11, t: 'n' }, { h: 'سعر الساعة', w: 12, t: 'm' }, { h: 'اليومية', w: 12, t: 'm' }, { h: 'الإجمالي', w: 13, t: 'm' }],
-      rows: st.ls.map(l => [l.d || '', KIND[l.k] || l.k, l.from || '', l.to || '', l.eq ? eqName(l.eq) : '', (l.k === 'pay' ? 0 : (+l.ot || 0)), (+l.r || 0), (+l.daily || 0), (l.k === 'pay' ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))]),
+      rows: st.ls.map(l => [l.d || '', KIND[l.k] || l.k, l.from || '', l.to || '', l.eq ? eqName(l.eq) : '', ((l.k === 'pay' || l.k === 'adv') ? 0 : (+l.ot || 0)), (+l.r || 0), (+l.daily || 0), ((l.k === 'pay' || l.k === 'adv') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))]),
       sums: [8]
     };
     await shareBookXlsx(bookXlsx([sh]), 'كل أيام - ' + String(d.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx', 'كل أيام ' + d.name);
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
+/* ---------- كرر آخر سطر ---------- */
+function repeatDLine(drvId) {
+  const d = DB.drivers.find(x => x.id === drvId); if (!d) return;
+  const last = DB.driverLines.filter(l => l.drv === drvId && (l.k === 'day' || l.k === 'add' || !l.k) && (l.from || l.to))
+    .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')) || String(b.id).localeCompare(String(a.id)))[0];
+  if (!last) { toast('مفيش سطر سابق يتكرر'); return; }
+  editDLine(null, drvId, { k: last.k || 'day', from: last.from, to: last.to, eq: last.eq || '', ot: last.ot || 0, r: last.r || d.otRate || 0, daily: last.daily || d.daily || 0, t: '' });
+}
+
+/* ---------- إدخال سريع: سطر لكل يوم في الشهر ---------- */
+const AR_DOW = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function shiftMonth(m, k) {
+  const p = String(m || mkey(today())).split('-');
+  const dt = new Date(+p[0], (+p[1]) - 1 + k, 1);
+  return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1);
+}
+function quickDays(m) {
+  const p = m.split('-');
+  const y = +p[0], mo = +p[1];
+  const n = new Date(y, mo, 0).getDate();
+  const out = [];
+  for (let dd = 1; dd <= n; dd++) {
+    const iso = m + '-' + pad2(dd);
+    out.push({ iso: iso, n: dd, wd: AR_DOW[new Date(y, mo - 1, dd).getDay()] });
+  }
+  return out;
+}
+function qVal(idf) { const el = document.getElementById(idf); return el ? el.value : ''; }
+function quickCalc(iso) {
+  const d = DB.drivers.find(x => x.id === (UI.qdrv || '')) || {};
+  const from = normHour(qVal('qf_' + iso)), to = normHour(qVal('qt_' + iso));
+  const daily = UI.qdaily == null ? (+d.daily || 0) : UI.qdaily;
+  const rate = UI.qrate == null ? (+d.otRate || 0) : UI.qrate;
+  const adv = n2(qVal('qa_' + iso));
+  const box = document.getElementById('qres_' + iso);
+  if (!box) return;
+  const h = hrsBetween(from, to);
+  const parts = [];
+  if (h != null) {
+    const ot = Math.max(0, Math.round((h - 8) * 100) / 100);
+    const tot = daily + ot * rate;
+    parts.push('المدة <b>' + h + '</b> ساعة' + (from > to ? ' (بعد منتصف الليل)' : ''));
+    if (ot) parts.push('إضافي <b>' + ot + '</b> × ' + money(rate) + ' = <b>' + money(ot * rate) + '</b>');
+    parts.push('الإجمالي <b>' + money(tot) + '</b>');
+  }
+  if (adv) parts.push('سلفة <b>' + money(adv) + '</b>');
+  box.innerHTML = parts.length ? parts.join(' · ') : '—';
+}
+function quickApplyAll() {
+  const f = qVal('qFrom'), t = qVal('qTo');
+  const days = quickDays(UI.qm || mkey(today()));
+  days.forEach(dd => {
+    const a = document.getElementById('qf_' + dd.iso), b = document.getElementById('qt_' + dd.iso);
+    if (a && f) a.value = f;
+    if (b && t) b.value = t;
+    quickCalc(dd.iso);
+  });
+  toast('الوقتين اتطبقوا على الكل');
+}
+function quickApplyEq() {
+  const eq = qVal('qEq');
+  const days = quickDays(UI.qm || mkey(today()));
+  days.forEach(dd => { const s = document.getElementById('qe_' + dd.iso); if (s) s.value = eq; });
+  toast('المعدة اتطبقت على الكل');
+}
+function quickSaveAll(drvId) {
+  const d = DB.drivers.find(x => x.id === drvId); if (!d) return;
+  const daily = UI.qdaily == null ? (+d.daily || 0) : UI.qdaily;
+  const rate = UI.qrate == null ? (+d.otRate || 0) : UI.qrate;
+  const days = quickDays(UI.qm || mkey(today()));
+  const mine = DB.driverLines.filter(l => l.drv === drvId);
+  let added = 0, upd = 0, advN = 0, skipped = 0;
+  days.forEach(dd => {
+    const from = normHour(qVal('qf_' + dd.iso)), to = normHour(qVal('qt_' + dd.iso));
+    const eq = qVal('qe_' + dd.iso);
+    const adv = n2(qVal('qa_' + dd.iso));
+    const ex = mine.find(l => l.d === dd.iso && (l.k === 'day' || l.k === 'add'));
+    if (from && to) {
+      const h = hrsBetween(from, to);
+      const ot = Math.max(0, Math.round((h - 8) * 100) / 100);
+      const o = { drv: drvId, k: 'day', d: dd.iso, from: from, to: to, eq: eq || '', daily: daily, ot: ot, r: rate, t: '' };
+      if (ex) { Object.assign(ex, o); upd++; }
+      else { DB.driverLines.push(Object.assign({ id: uid('P') }, o)); added++; }
+    } else if (from || to) { skipped++; }
+    if (adv > 0) {
+      const exA = mine.find(l => l.d === dd.iso && l.k === 'adv');
+      if (exA) exA.daily = adv;
+      else { DB.driverLines.push({ id: uid('P'), drv: drvId, k: 'adv', d: dd.iso, from: '', to: '', eq: '', daily: adv, ot: 0, r: rate, t: 'سلفة' }); advN++; }
+    }
+  });
+  save();
+  toast('اتحفظ ' + (added + upd) + ' يوم' + (advN ? ' + ' + advN + ' سلفة' : '') + (skipped ? ' · ' + skipped + ' سطر ناقص' : ''));
+  location.hash = '#/drv/' + drvId;
+}
+function vQuick(id) {
+  const d = DB.drivers.find(x => x.id === id); if (!d) return vDrv();
+  UI.qdrv = id;
+  const m = UI.qm || mkey(today());
+  const eqs = DB.equipment;
+  const days = quickDays(m);
+  const mine = DB.driverLines.filter(l => l.drv === id);
+  const daily = +d.daily || 0, rate = +d.otRate || 0;
+  const eqOpts = sel => ['<option value="">بدون</option>'].concat(eqs.map(e => `<option value="${esc(e.id)}" ${e.id === sel ? 'selected' : ''}>${esc(e.name)}</option>`)).join('');
+  const defEq = UI.qeq || '';
+  const rows = days.map(dd => {
+    const ex = mine.find(l => l.d === dd.iso && (l.k === 'day' || l.k === 'add'));
+    const exA = mine.find(l => l.d === dd.iso && l.k === 'adv');
+    const f = ex ? shortHour(ex.from) : '';
+    const t = ex ? shortHour(ex.to) : '';
+    let res = '—';
+    if (ex) {
+      const h = hrsBetween(ex.from, ex.to);
+      const ot = Math.max(0, (+ex.ot || 0));
+      res = (h != null ? 'المدة <b>' + h + '</b> ساعة · ' : '') + (ot ? 'إضافي <b>' + ot + '</b> × ' + money(ex.r) + ' · ' : '') + 'الإجمالي <b>' + money((+ex.daily || 0) + ot * (+ex.r || 0)) + '</b>';
+    }
+    if (exA) res = (res === '—' ? '' : res + ' · ') + 'سلفة <b>' + money(exA.daily) + '</b>';
+    return `<div class="qrow ${ex ? 'saved' : ''}" id="qr_${dd.iso}">
+      <div class="qd"><b>${dd.n} ${dd.wd}${ex ? ' ✓' : ''}</b><span id="qres_${dd.iso}">${res}</span></div>
+      <div class="qi">
+        <input id="qf_${dd.iso}" type="text" inputmode="numeric" autocomplete="off" placeholder="8" value="${esc(f)}" oninput="quickCalc('${dd.iso}')">
+        <input id="qt_${dd.iso}" type="text" inputmode="numeric" autocomplete="off" placeholder="4" value="${esc(t)}" oninput="quickCalc('${dd.iso}')">
+        <select id="qe_${dd.iso}" onchange="quickCalc('${dd.iso}')">${eqOpts(ex ? ex.eq : defEq)}</select>
+        <input id="qa_${dd.iso}" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${exA ? (+exA.daily || '') : ''}" oninput="quickCalc('${dd.iso}')">
+      </div></div>`;
+  }).join('');
+  return hdr(d.name, 'إدخال سريع — ' + mlbl(m), '#/drv/' + id) + `<div class="wrap">
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <button class="btn ghost sm" style="width:auto;padding:8px 14px" onclick="UI.qm='${shiftMonth(m, -1)}';render()">‹</button>
+      <div style="flex:1;text-align:center;font-weight:800;font-size:15px">${mlbl(m)}</div>
+      <button class="btn ghost sm" style="width:auto;padding:8px 14px" onclick="UI.qm='${shiftMonth(m, 1)}';render()">›</button>
+    </div>
+    <div class="qbar2">
+      <div><label>المعدة</label><select id="qEq" onchange="UI.qeq=this.value">${eqOpts(defEq)}</select></div>
+      <div><label>اليومية / الإضافي</label><div class="num" style="padding:9px 0;text-align:center;font-weight:700">${money(daily)} / ${money(rate)}</div></div>
+    </div>
+    <div class="qbar2" style="margin-top:8px">
+      <div><label>من الساعة</label><input id="qFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="8"></div>
+      <div><label>لـ الساعة</label><input id="qTo" type="text" inputmode="numeric" autocomplete="off" placeholder="4"></div>
+    </div>
+    <div class="inline" style="margin-top:8px">
+      <button class="btn ghost sm" onclick="quickApplyAll()">طبّق الوقتين على الكل</button>
+      <button class="btn ghost sm" onclick="quickApplyEq()">طبّق المعدة على الكل</button>
+    </div>
+    <div style="font-size:11px;color:var(--mut);margin-top:8px;line-height:1.6">اكتب الساعة بالأرقام: 8 يعني ٨ الصبح · 20 يعني ٨ بالليل · 4 يعني ٤ الفجر. السطور الفاضية مش بتتحفظ.</div>
+  </div>
+  <div class="qgrid">
+    <div class="qhdr"><span>من الساعة</span><span>لـ الساعة</span><span>المعدة</span><span>سلفة</span></div>
+    ${rows}
+  </div>
+  <button class="btn" onclick="quickSaveAll('${id}')" style="margin-top:10px">حفظ الكل</button>
+  <div style="height:8px"></div></div>` + nav('drv');
 }
 
 /* ============ sheet / forms ============ */
@@ -2836,6 +3025,7 @@ function fhtml(f, i) {
   if (f.t === 'num') return `<label>${esc(f.l)}</label><input id="f${i}" type="number" inputmode="decimal" step="any" value="${esc(v)}">`;
   if (f.t === 'date') return `<label>${esc(f.l)}</label><input id="f${i}" type="date" value="${esc(v)}">`;
   if (f.t === 'time') return `<label>${esc(f.l)}</label><input id="f${i}" type="time" value="${esc(v)}">`;
+  if (f.t === 'hour') return `<label>${esc(f.l)}</label><input id="f${i}" type="text" inputmode="numeric" autocomplete="off" placeholder="${esc(f.ph || '8')}" value="${esc(v)}">`;
   return `<label>${esc(f.l)}</label><input id="f${i}" type="text" value="${esc(v)}">`;
 }
 function openSheet(title, fields, onSave, onDelete) {
@@ -2932,25 +3122,44 @@ function hrsBetween(f, t) {
   return Math.round(d / 60 * 100) / 100;
 }
 const DLINE_HINT = 'اليومية = ٨ ساعات (٨ الصبح – ٤ العصر). أي ساعة بعد كده بتتحسب إضافي بسعر الساعة الإضافي.';
-function editDLine(id, drvId) {
+function pad2(n) { return String(n).length < 2 ? '0' + n : String(n); }
+function normHour(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (/^\d{1,2}:\d{1,2}$/.test(s)) { const p = s.split(':'); const h = +p[0], m = +p[1]; if (h > 23 || m > 59) return ''; return pad2(h) + ':' + pad2(m); }
+  if (/^\d{1,2}[.,]\d{1,2}$/.test(s)) { const p = s.split(/[.,]/); const h = +p[0]; const m = Math.round(+('0.' + p[1]) * 60); if (h > 23 || m > 59) return ''; return pad2(h) + ':' + pad2(m); }
+  if (/^\d{1,2}$/.test(s)) { const h = +s; if (h > 23) return ''; return pad2(h) + ':00'; }
+  return '';
+}
+function shortHour(v) {
+  const n = normHour(v);
+  if (!n) return '';
+  const p = n.split(':');
+  return p[1] === '00' ? String(+p[0]) : n;
+}
+function editDLine(id, drvId, tpl) {
   const d = DB.drivers.find(x => x.id === drvId);
-  const l = id ? DB.driverLines.find(x => x.id === id) : { drv: drvId, d: today(), k: 'day', from: '', to: '', eq: '', ot: 0, r: d ? d.otRate : 0, daily: d ? d.daily : 0, t: '' };
+  const base = tpl || { k: 'day', from: '', to: '', eq: '', ot: 0, r: d ? d.otRate : 0, daily: d ? d.daily : 0, t: '' };
+  const l = id ? DB.driverLines.find(x => x.id === id) : Object.assign({ drv: drvId, d: today() }, base);
   const eqs = DB.equipment;
   openSheet(id ? 'تعديل سطر' : 'سطر جديد', [
-    { l: 'النوع', t: 'select', v: l.k, o: [['day', 'يوم شغل'], ['add', 'إضافة (مرتب ثابت)'], ['pay', 'دفعة / تنزيل']] },
+    { l: 'النوع', t: 'select', v: l.k, o: [['day', 'يوم شغل'], ['add', 'إضافة (مرتب ثابت)'], ['adv', 'سلفة / عهدة'], ['pay', 'دفعة / تنزيل']] },
     { l: 'التاريخ', t: 'date', v: l.d },
-    { l: 'من الساعة', t: 'time', v: l.from || '' },
-    { l: 'لـ الساعة', t: 'time', v: l.to || '' },
+    { l: 'من الساعة (اكتب 8 أو 20)', t: 'hour', v: shortHour(l.from), ph: '8' },
+    { l: 'لـ الساعة (اكتب 4 أو 6)', t: 'hour', v: shortHour(l.to), ph: '4' },
     { l: 'المعدة اللي اشتغل عليها', t: 'select', v: l.eq || '', o: [['', 'بدون']].concat(eqs.map(e => [e.id, e.name])) },
-    { l: 'اليومية', t: 'num', v: l.daily },
+    { l: 'اليومية / المبلغ (للسلفة والدفعة)', t: 'num', v: l.daily },
     { l: 'ساعات إضافي', t: 'num', v: l.ot },
     { l: 'سعر الساعة الإضافي', t: 'num', v: l.r },
-    { l: 'ملاحظة', t: 'text', v: l.t }
+    { l: 'ملاحظة', t: 'text', v: l.t },
+    { l: 'أو اختار من الساعة (اختياري)', t: 'time', v: l.from || '' },
+    { l: 'أو اختار لـ الساعة (اختياري)', t: 'time', v: l.to || '' }
   ], v => {
-    const from = v[2] || '', to = v[3] || '';
+    const from = v[9] ? v[9] : normHour(v[2]);
+    const to = v[10] ? v[10] : normHour(v[3]);
     const h = hrsBetween(from, to);
     const ot = (h == null) ? n2(v[6]) : Math.max(0, Math.round((h - 8) * 100) / 100);
-    const o = { id: id || uid('P'), drv: l.drv, k: v[0], d: v[1], from: from, to: to, eq: v[4] || '', daily: v[5], ot: ot, r: v[7], t: v[8] };
+    const o = { id: id || uid('P'), drv: l.drv, k: v[0], d: v[1], from: from, to: to, eq: v[4] || '', daily: v[5], ot: (v[0] === 'day' || v[0] === 'add') ? ot : 0, r: v[7], t: v[8] };
     if (id) Object.assign(DB.driverLines.find(x => x.id === id), o);
     else DB.driverLines.push(o);
     toast(h == null ? 'تم الحفظ' : ('تم الحفظ · ' + h + ' ساعة' + (ot ? ' (' + ot + ' إضافي)' : '')));
@@ -2961,21 +3170,21 @@ function editDLine(id, drvId) {
   const host = document.querySelector('#sheet .in');
   if (host) host.insertBefore(box, host.querySelector('.inline'));
   const upd = () => {
-    const from = (document.getElementById('f2') || {}).value || '';
-    const to = (document.getElementById('f3') || {}).value || '';
-    const rate = n2((document.getElementById('f7') || {}).value);
-    const daily = n2((document.getElementById('f5') || {}).value);
+    const g = k => (document.getElementById(k) || {}).value || '';
+    const from = g('f9') ? g('f9') : normHour(g('f2'));
+    const to = g('f10') ? g('f10') : normHour(g('f3'));
+    const rate = n2(g('f7')), daily = n2(g('f5'));
     const h = hrsBetween(from, to);
     if (h == null) { box.textContent = DLINE_HINT; return; }
     const ot = Math.max(0, Math.round((h - 8) * 100) / 100);
     const tot = daily + ot * rate;
-    box.innerHTML = 'المدة: <b>' + h + '</b> ساعة · اليومية <b>' + money(daily) + '</b>' +
+    box.innerHTML = 'المدة: <b>' + h + '</b> ساعة' + (from && to && from > to ? ' (عدّت منتصف الليل)' : '') + ' · اليومية <b>' + money(daily) + '</b>' +
       (ot ? ' + <b>' + ot + '</b> ساعة إضافي × ' + money(rate) + ' = <b>' + money(ot * rate) + '</b>' : ' (اليومية كاملة)') +
       ' · الإجمالي <b>' + money(tot) + '</b>';
     const f6 = document.getElementById('f6');
     if (f6) f6.value = ot;
   };
-  ['f2', 'f3', 'f5', 'f7'].forEach(idf => { const el = document.getElementById(idf); if (el) { el.addEventListener('input', upd); el.addEventListener('change', upd); } });
+  ['f2', 'f3', 'f5', 'f7', 'f9', 'f10'].forEach(idf => { const el = document.getElementById(idf); if (el) { el.addEventListener('input', upd); el.addEventListener('change', upd); } });
   upd();
 }
 
@@ -3349,6 +3558,7 @@ function render() {
     else if (p[0] === 'inv') html = vInv();
     else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
+    else if (p[0] === 'quick') html = vQuick(p[1]);
     else if (p[0] === 'rent') html = vRent(p[1]);
     else if (p[0] === 'debt') html = vDebt();
     else if (p[0] === 'eid') html = (p[1] === 'print') ? vEidPrint() : vEid();
