@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 102;
+const BUILD = 103;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3652,16 +3652,20 @@ function drvMonthDue(drvId, m) {
 }
 function personStmt(pid, m) {
   const p = personById(pid) || {};
-  const exps = expAll().filter(r => r.by === pid && (!m || mkey(r.d) === m))
+  const mineExp = expAll().filter(r => r.by === pid && (!m || mkey(r.d) === m));
+  const exps = mineExp.filter(r => r.cash !== '1')
+    .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+  const cashExps = mineExp.filter(r => r.cash === '1')
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
   const expTotal = exps.reduce((s, r) => s + (+r.a || 0), 0);
+  const cashTotal = cashExps.reduce((s, r) => s + (+r.a || 0), 0);
   const dm = p.drv ? drvMonthDue(p.drv, m) : { days: 0, man: 0, due: 0, paid: 0 };
   const salary = p.drv ? dm.due : (+p.salary || 0);
   const pays = (DB.personPays || []).filter(x => x.pid === pid && (!m || mkey(x.d) === m))
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
   const paid = pays.reduce((s, x) => s + (+x.a || 0), 0) + (p.drv ? dm.paid : 0);
   const due = expTotal + salary;
-  return { p: p, exps: exps, expTotal: expTotal, salary: salary, dm: dm, pays: pays, paid: paid, due: due, rem: due - paid };
+  return { p: p, exps: exps, expTotal: expTotal, cashExps: cashExps, cashTotal: cashTotal, salary: salary, dm: dm, pays: pays, paid: paid, due: due, rem: due - paid };
 }
 function expMonthNav(m) {
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
@@ -3732,7 +3736,7 @@ function vExp() {
     ${peopleList().map(p => {
       const st = personStmt(p.id, m);
       return `<a class="row" href="#/exp/p/${p.id}">
-        <div class="g"><b>${esc(p.name)}</b><span>${esc(p.role || '')}${st.salary ? ' · مرتب ' + money(st.salary) : ''} · دفع ${money(st.expTotal)}${st.paid ? ' · اتدفع له ' + money(st.paid) : ''}</span></div>
+        <div class="g"><b>${esc(p.name)}</b><span>${esc(p.role || '')}${st.salary ? ' · مرتب ' + money(st.salary) : ''} · دفع ${money(st.expTotal)}${st.paid ? ' · اتدفع له ' + money(st.paid) : ''}${st.cashTotal ? ' · كاش للمصروفات ' + money(st.cashTotal) : ''}</span></div>
         <div class="a num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</div></a>`;
     }).join('')}
     <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editPerson(null)">+ شخص</button></div>
@@ -3781,7 +3785,15 @@ function vExpPerson(pid) {
         <div class="a num">${money(r.a)}</div></div>`).join('')}
     </div>`;
   }).join('') || '<div class="empty">مفيش مصروفات</div>'}
-  <div class="card tight"><div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه</span><b class="num">${money(st.expTotal)}</b></div></div>
+  <div class="card tight"><div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه من جيبه</span><b class="num">${money(st.expTotal)}</b></div></div>
+  ${st.cashExps.length ? `<div class="sec">مدفوع له كاش على المصروفات (${st.cashExps.length})</div>
+  <div class="card tight">
+    <div style="padding:8px 12px;font-size:11.5px;color:#5a6b80;line-height:1.7">الفلوس دي أنا دفعتهاله كاش — المصروف متسجل على المعدة زي ما هو، ومش بتنزل على حسابه ولا بتتحسب عليه.</div>
+    ${st.cashExps.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
+      <div class="g"><b>مدفوع لـ ${esc(st.p.name)}</b><span>${esc(r.t || expType(r))} · ${esc(expType(r))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''} · ${dmy(r.d)}</span></div>
+      <div class="a num">${money(r.a)}</div></div>`).join('')}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي الكاش اللي استلمه (مش محسوب على حسابه)</span><b class="num">${money(st.cashTotal)}</b></div>
+  </div>` : ''}
   <div class="sec">دفعات اتدفعت له (${st.pays.length})</div>
   <div class="card tight">
     ${st.pays.map(x => `<div class="row" onclick="editPersonPay('${x.id}')">
@@ -3867,6 +3879,7 @@ function personSheetInner(pid) {
     <div class="sh-tot"><table>
       <tr><td>${st.p.drv ? 'مرتب السواق عن أيام الشهر / Driver days' : 'المرتب / Salary'}</td><td class="c num">${money(st.salary)}</td></tr>
       <tr><td>مصروفات دفعها من جيبه / Paid out of pocket</td><td class="c num">${money(st.expTotal)}</td></tr>
+      ${st.cashTotal ? `<tr><td>مدفوع له كاش على المصروفات — مش محسوب / Cash for expenses (not charged)</td><td class="c num">${money(st.cashTotal)}</td></tr>` : ''}
       <tr class="main"><td>المستحق / Total due</td><td class="c num">${money(st.due)}</td></tr>
       <tr><td>المدفوع له / Paid to him</td><td class="c num">${money(st.paid)}</td></tr>
       <tr class="sub"><td>المتبقي / Remaining</td><td class="c num">${money(st.rem)}</td></tr>
@@ -3957,6 +3970,7 @@ function expFormOpen(date, by, eq, rows, editId) {
   EXF = {
     d: date || today(),
     by: by || ((peopleList()[0] || {}).id || ''),
+    cash: '',
     eq: eq || '',
     rows: (rows && rows.length) ? rows.map(r => ({ t: r.t || '', a: r.a || 0, c: r.c || 'غير ذلك' })) : [{ t: '', a: 0, c: 'غير ذلك' }],
     editId: editId || ''
@@ -3973,6 +3987,11 @@ function expFormRender() {
       <div><label>التاريخ (يوم / شهر / سنة)</label>${date3Html('xf_d', EXF.d, "EXF.d=date3Read('xf_d')")}</div>
       <div><label>اللي دفع</label><select id="xf_by" onchange="EXF.by=this.value">${peopleList().map(p => `<option value="${p.id}" ${EXF.by === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
     </div>
+    <div style="margin-top:8px"><label>الفلوس دي جت منين؟</label><select id="xf_cash" onchange="EXF.cash=this.value">
+      <option value="" ${EXF.cash !== 'cash' ? 'selected' : ''}>دفعها من جيبه — تتحسب على حسابه</option>
+      <option value="cash" ${EXF.cash === 'cash' ? 'selected' : ''}>أنا دفعتهاله كاش — مش تتحسب على حسابه</option>
+    </select></div>
+    <div style="font-size:11px;color:#5a6b80;margin:4px 4px 0;line-height:1.6">لو المصروف أصلاً متسجل وانت بس سلمته الفلوس، عدّل نفس المصروف واختار «كاش» — مش بتسجل مصروف تاني.</div>
     <div style="margin-top:8px"><label>المعدة (اختياري)</label><select id="xf_eq" onchange="EXF.eq=this.value">
       <option value="">عام (بدون معدة)</option>
       ${DB.equipment.filter(e => e.mode === 'ledger').map(e => `<option value="${e.id}" ${EXF.eq === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
@@ -4010,7 +4029,7 @@ function expFormSave() {
   if (!items.length) { toast('اكتب بند واحد على الأقل'); return; }
   let n = 0;
   items.forEach((r, i) => {
-    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.eq || '', who: '' };
+    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.eq || '', who: '', cash: EXF.cash === 'cash' ? '1' : '' };
     if (i === 0 && EXF.editId) { Object.assign(DB.ledger.find(x => x.id === EXF.editId), o); }
     else { DB.ledger.push(Object.assign({ id: uid('L') }, o)); }
     n++;
@@ -4024,6 +4043,7 @@ function editExpenseTab(id) {
     const r = DB.ledger.find(x => x.id === id);
     if (!r) return;
     expFormOpen(r.d, r.by, r.eq, [{ t: r.t, a: r.a, c: expType(r) }], id);
+    EXF.cash = r.cash === '1' ? 'cash' : '';
   } else {
     expFormOpen(today(), UI.expBy || '', '', null, '');
   }
