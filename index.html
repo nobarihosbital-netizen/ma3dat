@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 129;
+const BUILD = 130;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4511,6 +4511,13 @@ function vRep() {
     ${d.openByEq.map(x => `<div style="font-size:11.5px;color:#5a6b80;padding:0 12px;line-height:1.8">${esc(x.name)}: حتى ${dmy(x.until)} · صافي ${money(x.net)}</div>`).join('')}
     <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(Math.round(d.openSum.w))} · سواقين ${money(Math.round(d.openSum.d))} · مصروفات ${money(Math.round(d.openSum.x))} — الحركات اللي قبل التاريخ ده مش بتتحسب تاني، واللي بعده بتتضاف عليه.</div>
   </div>` : ''}
+  ${d.monthList.length > 1 ? `<div class="sec">بالشهر — والرصيد بعده</div>
+  <div class="card tight"><table class="sh-tbl">
+    <thead><tr><th>الشهر</th><th>أعمال</th><th>سواقين</th><th>مصروفات</th><th>الصافي</th><th>الرصيد</th></tr></thead>
+    <tbody>
+      <tr><td class="c">رصيد افتتاحي${d.openSum.until ? ' حتى ' + dmy(d.openSum.until) : ''}</td><td class="c num"></td><td class="c num"></td><td class="c num"></td><td class="c num"></td><td class="c num"><b>${money(d.openNet || 0)}</b></td></tr>
+      ${(() => { let b = d.openNet || 0; return d.monthList.map(o => { const n = (o.w || 0) - (o.dl || 0) - (o.x || 0); b += n; return `<tr><td class="c">${mlbl(o.m)}</td><td class="c num">${money(o.w)}</td><td class="c num">${money(o.dl || 0)}</td><td class="c num">${money(o.x)}</td><td class="c num"><b>${money(n)}</b></td><td class="c num">${money(b)}</td></tr>`; }).join(''); })()}
+    </tbody></table></div>` : ''}
   <div class="sec">الأقسام اللي تدخل في التقرير</div>
   <div class="tabs" style="margin-bottom:8px">${REP_SECS.map(s => `<button class="${repOn(s[0]) ? 'on' : ''}" onclick="UI.repSec=UI.repSec||{};UI.repSec.${s[0]}=${repOn(s[0]) ? 0 : 1};render()">${s[1]}</button>`).join('')}</div>
   <div class="sec">المعدات</div>
@@ -4581,8 +4588,8 @@ function repXlsx() {
     };
     const s2 = {
       name: 'المعدات', title: 'المعدات', sub: dmy(R.from) + ' — ' + dmy(R.to),
-      cols: [{ h: 'المعدة', w: 26 }, { h: 'أيام', w: 9, t: 'n' }, { h: 'أعمال', w: 14, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'الصافي', w: 14, t: 'm' }],
-      rows: d.eqs.map(e => [e.name, e.days, e.w, e.d, e.x, e.net]), sums: [2, 3, 4, 5]
+      cols: [{ h: 'المعدة', w: 26 }, { h: 'أيام', w: 9, t: 'n' }, { h: 'أعمال', w: 14, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'الصافي', w: 14, t: 'm' }, { h: 'الرصيد', w: 15, t: 'm' }],
+      rows: d.eqs.map(e => [e.name, e.days, e.w, e.d, e.x, e.net, e.netAll]), sums: [2, 3, 4, 5]
     };
     const s3 = {
       name: 'السواقين', title: 'السواقين', sub: dmy(R.from) + ' — ' + dmy(R.to),
@@ -4604,7 +4611,15 @@ function repXlsx() {
       cols: [{ h: 'التاريخ', w: 13, t: 'd' }, { h: 'المعدة', w: 20 }, { h: 'البيان', w: 26 }, { h: 'النوع', w: 14 }, { h: 'المبلغ', w: 14, t: 'm' }],
       rows: d.expRows.map(r => [r.d || '', eqName(r.eq), r.t || '', expType(r), +r.a || 0]), sums: [4]
     };
-    previewBook('تقرير — ' + R.lbl, [s1, s2, s3, s4, s5, s6], 'تقرير - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
+    let mb = d.openNet || 0;
+    const mRowsX = (d.openNet || d.openSum.until ? [['رصيد افتتاحي' + (d.openSum.until ? ' حتى ' + dmy(d.openSum.until) : ''), '', '', '', '', d.openNet || 0]] : [])
+      .concat(d.monthList.map(o => { const n = (o.w || 0) - (o.dl || 0) - (o.x || 0); mb += n; return [mlbl(o.m), o.w, o.dl || 0, o.x, n, mb]; }));
+    const s7 = {
+      name: 'بالشهر', title: 'بالشهر — والرصيد بعده', sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'الشهر', w: 16 }, { h: 'أعمال', w: 14, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'الصافي', w: 14, t: 'm' }, { h: 'الرصيد', w: 15, t: 'm' }],
+      rows: mRowsX, sums: [1, 2, 3, 4]
+    };
+    previewBook('تقرير — ' + R.lbl, [s1, s2, s3, s4, s5, s6, s7], 'تقرير - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
