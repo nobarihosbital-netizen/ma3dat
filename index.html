@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 159;
+const BUILD = 160;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4405,12 +4405,12 @@ function inRep(d) {
 
 /* ---------- الوضع الحالي: اللي لينا واللي علينا ---------- */
 function currentStatus() {
-  /* متبقي الشركات بيتحسب على سنة كاملة مهما كانت الفترة المختارة في الشاشة */
-  const _rr = UI.repRange;
-  UI.repRange = 'year';
-  let rep;
-  try { rep = repData(); } finally { UI.repRange = _rr; }
-  const cos = (rep.coList || []).map(c => ({ name: c.name, rem: Math.round(c.w - c.paid) }));
+  /* متبقي الشركات = كل الأعمال المسجلة على الشركة (بما فيها قبل الرصيد الافتتاحي) − كل التحصيلات */
+  const cos = (typeof cosContracts === 'function' ? cosContracts() : []).map(n => {
+    const w = (DB.ledger || []).filter(r => r.k === 'work' && coSame(r.who, n)).reduce((s2, r) => s2 + (+r.a || 0), 0);
+    const paid = (DB.collections || []).filter(c => coSame(c.cust, n)).reduce((s2, c) => s2 + (+c.a || 0), 0);
+    return { name: n, rem: Math.round(w - paid), w: Math.round(w), paid: Math.round(paid) };
+  });
   const coNames = cos.map(c => nmNorm(c.name)).filter(Boolean);
   const coDueRows = cos.filter(c => c.rem > 0.5);
   const coDue = coDueRows.reduce((s2, c) => s2 + c.rem, 0);
