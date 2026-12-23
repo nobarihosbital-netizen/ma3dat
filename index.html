@@ -175,6 +175,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
+const BUILD = 8;
 let DB = null, memOnly = false;
 
 function load() {
@@ -672,6 +673,7 @@ function vMore() {
 }
 
 function vSet() {
+  setTimeout(checkVersion, 30);
   return hdr('الإعدادات', '', '#/more') + `<div class="wrap">
   <img src="logo.png" alt="TRUST" onerror="this.style.display='none'" style="width:100%;max-width:420px;display:block;margin:0 auto 12px;background:#fff;border-radius:14px;padding:10px 14px;box-sizing:border-box">
   ${memOnly ? '<div class="warnbar">التطبيق مش قادر يحفظ على الجهاز في الوضع ده. افتحه من لينك أو من الشاشة الرئيسية عشان البيانات تتحفظ.</div>' : ''}
@@ -695,6 +697,15 @@ function vSet() {
     <div class="sec" style="margin-top:0">المعدات والسواقين</div>
     <button class="btn ghost sm" onclick="addEquipment()">+ معدة</button>
     <button class="btn ghost sm" onclick="addDriver()" style="margin-top:6px">+ سواق</button>
+  </div>
+  <div class="card">
+    <div class="sec" style="margin-top:0">النسخة</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px">
+      <span>النسخة: <b class="num">${BUILD}</b></span>
+      <span id="ver-wrap">آخر نسخة: <b class="num" id="ver-last">…</b></span>
+    </div>
+    <button class="btn sm" id="ver-btn" style="display:none;margin-top:8px" onclick="hardReload()">تحديث دلوقتي</button>
+    <div id="ver-note" style="font-size:11.5px;color:var(--mut);margin-top:6px"></div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">خطر</div>
@@ -1501,6 +1512,38 @@ async function copyBkText() {
 function resetAll() {
   openSheet('تأكيد', [{ l: 'هيرجع كل حاجة لبيانات الشيت الأولية. أي تعديل عملته هيضيع.', t: 'text', v: 'اكتب تم للتأكيد' }],
     v => { if (v[0].indexOf('تم') === 0) { DB = clone(SEED); save(); toast('رجعت بيانات الشيت'); } else toast('اتلغى'); });
+}
+
+/* ============ version ============ */
+async function checkVersion() {
+  const el = document.getElementById('ver-last');
+  if (!el) return;
+  let last = null;
+  try {
+    const r = await fetch('./version.json?_=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    last = parseInt(j.build, 10);
+  } catch (e) { last = null; }
+  if (last == null || isNaN(last)) { el.textContent = 'مش معروف'; return; }
+  el.textContent = last;
+  if (last > BUILD) {
+    el.style.color = '#b3261e';
+    const w = document.getElementById('ver-wrap');
+    if (w) { w.style.color = '#b3261e'; w.style.fontWeight = '700'; }
+    const b = document.getElementById('ver-btn');
+    if (b) b.style.display = 'block';
+    const n = document.getElementById('ver-note');
+    if (n) { n.textContent = 'في نسخة أحدث على اللينك. اضغط تحديث دلوقتي.'; n.style.color = '#b3261e'; }
+  }
+}
+function hardReload() {
+  const go = () => location.reload();
+  try {
+    const ps = [];
+    if ('caches' in window) ps.push(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
+    if (navigator.serviceWorker) ps.push(navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))));
+    Promise.all(ps).then(go, go);
+  } catch (e) { go(); }
 }
 
 /* ============ router ============ */
