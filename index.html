@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 44;
+const BUILD = 45;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -371,7 +371,7 @@ const monthsList = () => {
 };
 
 /* ============ shell ============ */
-let UI = { month: '', tab: 'taxed', eqFilter: 'all' };
+let UI = { month: '', tab: 'taxed', eqFilter: 'all', sec: { work: 1, drv: 1, exp: 1, pay: 1, day: 1, adv: 1 } };
 
 function nav(active) {
   const items = [
@@ -511,13 +511,15 @@ function vEqList() {
 
 function vEq(id) {
   const e = eqById(id); if (!e) return vEqList();
-  const s = stats(id);
-  let rows = ledgerOf(id).filter(r => inMonth(r.d));
+  const s = eqStatsSel(id);
+  const KINDOK = { work: 'work', driver: 'drv', expense: 'exp' };
+  let rows = ledgerOf(id).filter(r => inMonth(r.d) && secOn(KINDOK[r.k] || 'work'));
   if (UI.eqFilter !== 'all') rows = rows.filter(r => r.k === UI.eqFilter);
   rows = rows.slice().sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.id.localeCompare(a.id));
   const KIND = { work: ['أعمال', '#1f4e79'], driver: ['سائق', '#a2540f'], expense: ['مصروف', '#b3261e'] };
   return hdr(e.name, e.note || '') + `<div class="wrap">
   ${monthSel()}
+  ${secChips(['work', 'drv', 'exp'])}
   <div class="card">
     <div class="grid g2">
       <div class="stat big"><span class="k">الأعمال</span><span class="v num">${money(s.w)}</span></div>
@@ -543,7 +545,7 @@ function vEq(id) {
       <div class="a num ${c.remaining > 0 ? 'warn' : 'pos'}">${money(c.remaining)}</div></a>`).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المتبقي على الشركات</span><b class="num warn">${money(cs.reduce((a, c) => a + c.remaining, 0))}</b></div>
   </div>` : ''; })()}
-  ${(() => { const rows = eqDrvRows(id, UI.month || ''); const tot = rows.reduce((a, r) => a + r.total, 0);
+  ${!secOn('drv') ? '' : (() => { const rows = eqDrvRows(id, UI.month || ''); const tot = rows.reduce((a, r) => a + r.total, 0);
     return `<div class="sec">كشف سواقين${UI.month ? ' — ' + mlbl(UI.month) : ' — كل الشهور'} (${rows.length})</div>
   <div class="card tight">
     ${rows.length ? rows.map(r => `<div class="row">
@@ -555,7 +557,7 @@ function vEq(id) {
       <button class="btn ghost sm" onclick="eqDrvXlsx('${id}')">إكسل</button>
     </div>
   </div>`; })()}
-  ${(() => { const dl = dlOf(id); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
+  ${!secOn('drv') ? '' : (() => { const dl = dlOf(id); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
   <div class="card tight">
     ${dl.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => {
       const nm = (DB.drivers.find(x => x.id === l.drv) || {}).name || '';
@@ -657,10 +659,16 @@ function vCust() {
 
 function vCustOne(name) {
   name = decodeURIComponent(name);
-  const st = custMoves(name);
-  const rows = st.moves.slice().reverse();
+  const stFull = custMoves(name);
+  const mv = stFull.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
+  let run2 = 0;
+  mv.forEach(x => { run2 += (x.k === 'work' ? x.a : -x.a); x.after = run2; });
+  const st = { moves: mv, billed: mv.filter(x => x.k === 'work').reduce((a, x) => a + x.a, 0), paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0), remaining: 0 };
+  st.remaining = st.billed - st.paid;
+  const rows = mv.slice().reverse();
   const jsName = JSON.stringify(name).replace(/"/g, '&quot;');
   return hdr(name, 'كشف حساب الشركة', '#/cust') + `<div class="wrap">
+  ${secChips(['work', 'pay'])}
   <div class="card">
     <div class="grid g3">
       <div class="stat"><span class="k">إجمالي الأعمال</span><span class="v num">${money(st.billed)}</span></div>
@@ -2573,6 +2581,18 @@ function shSign() {
       </div>
     </div>`;
 }
+function custMovesSel(name) {
+  const full = custMoves(name);
+  const mv = full.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
+  let run = 0;
+  mv.forEach(x => { run += (x.k === 'work' ? x.a : -x.a); x.after = run; });
+  return {
+    moves: mv,
+    billed: mv.filter(x => x.k === 'work').reduce((a, x) => a + x.a, 0),
+    paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0),
+    remaining: 0
+  };
+}
 function custSheetInner(name, st) {
   return `${shHead()}
     <div class="sh-title">كشف حساب — ${esc(name)}</div>
@@ -2617,7 +2637,7 @@ function custFileName(name, ext) {
 async function custPdf(name) {
   toast('بنجهّز الـ PDF…');
   let blob = null;
-  try { blob = await pdfFromInner(custSheetInner(name, custMoves(name))); }
+  try { const st = custMovesSel(name); st.remaining = st.billed - st.paid; blob = await pdfFromInner(custSheetInner(name, st)); }
   catch (e) { pdfFail(e); return; }
   await sharePdfBlob(blob, custFileName(name, '.pdf'), 'كشف حساب ' + name);
 }
@@ -2625,9 +2645,10 @@ async function custPdf(name) {
 /* ---------- PDF: كشف حساب معدة ---------- */
 function eqSheetInner(id) {
   const e = eqById(id); if (!e) throw new Error('المعدة مش موجودة');
-  const s = stats(id);
-  const by = expByType(id);
-  const rows = ledgerOf(id).slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
+  const s = eqStatsSel(id);
+  const by = secOn('exp') ? expByType(id) : [];
+  const KINDOK = { work: 'work', driver: 'drv', expense: 'exp' };
+  const rows = ledgerOf(id).filter(r => secOn(KINDOK[r.k] || 'work')).slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
   return `${shHead()}
     <div class="sh-title">كشف حساب معدة — ${esc(e.name)}</div>
     <div class="sh-meta">
@@ -2732,7 +2753,7 @@ async function shareBookXlsx(bytes, nm, title) {
 async function custXlsx(name) {
   try {
     toast('بنجهّز الإكسل…');
-    const st = custMoves(name);
+    const st = custMovesSel(name);
     const sh = {
       name: 'كشف حساب', title: 'كشف حساب — ' + name, sub: 'الأعمال والمدفوعات',
       cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'البيان / Description', w: 32 }, { h: 'النوع', w: 12 }, { h: 'طريقة الدفع', w: 14 }, { h: 'عليه (أعمال)', w: 16, t: 'm' }, { h: 'المدفوع', w: 15, t: 'm' }, { h: 'المتبقي', w: 15, t: 'm' }],
@@ -2798,9 +2819,10 @@ function drvAllSheet(id) {
       <div class="stat"><span class="k">سلف</span><span class="v num warn">${money(st.adv)}</span></div>
       <div class="stat"><span class="k">المتبقي</span><span class="v num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</span></div>
     </div>
-    <div class="sec" style="margin:12px 0 6px">الحركات (${st.ls.length})</div>
+    <div style="margin:12px 0 6px">${secChips(['day', 'adv', 'pay'])}</div>
+    <div class="sec" style="margin:0 0 6px">الحركات (${st.ls.filter(l => secOn(l.k === 'adv' ? 'adv' : l.k === 'pay' ? 'pay' : 'day')).length})</div>
     <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden">
-      ${st.ls.map(l => {
+      ${st.ls.filter(l => secOn(l.k === 'adv' ? 'adv' : l.k === 'pay' ? 'pay' : 'day')).map(l => {
         const tot = (l.k === 'pay' || l.k === 'adv') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0);
         return `<div class="row" onclick="editDLine('${l.id}')" style="border-bottom:1px solid var(--line)">
           <div class="g"><b>${dmy(l.d)} · ${esc(KIND[l.k] || l.k)}${l.eq ? ' · ' + esc(eqName(l.eq)) : ''}</b>
@@ -2843,7 +2865,7 @@ function drvSheetInner(id) {
         <th style="width:14%">الإجمالي<br>Total</th>
       </tr></thead>
       <tbody>
-        ${st.ls.map((l, i) => `<tr>
+        ${st.ls.filter(l => secOn(l.k === 'adv' ? 'adv' : l.k === 'pay' ? 'pay' : 'day')).map((l, i) => `<tr>
           <td class="c num">${i + 1}</td>
           <td class="c num">${dmy(l.d)}</td>
           <td class="c num">${(l.k !== 'pay' && l.from && l.to) ? (l.from + ' — ' + l.to) : KIND[l.k] || ''}</td>
@@ -3006,13 +3028,13 @@ function vQuick(id) {
     }
     if (exA) res = (res === '—' ? '' : res + ' · ') + 'سلفة <b>' + money(exA.daily) + '</b>';
     return `<div class="qrow ${ex ? 'saved' : ''}" id="qr_${dd.iso}">
-      <div class="qd"><b>${dd.n} ${dd.wd}${ex ? ' ✓' : ''}</b><span id="qres_${dd.iso}">${res}</span></div>
+      <div class="qd"><b>${dd.n} ${dd.wd}${ex ? ' ✓' : ''}</b></div>
       <div class="qi">
         <input id="qf_${dd.iso}" type="text" inputmode="numeric" autocomplete="off" placeholder="8" value="${esc(f)}" oninput="quickCalc('${dd.iso}')">
         <input id="qt_${dd.iso}" type="text" inputmode="numeric" autocomplete="off" placeholder="4" value="${esc(t)}" oninput="quickCalc('${dd.iso}')">
         <select id="qe_${dd.iso}" onchange="quickCalc('${dd.iso}')">${eqOpts(ex ? ex.eq : defEq)}</select>
         <input id="qa_${dd.iso}" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${exA ? (+exA.daily || '') : ''}" oninput="quickCalc('${dd.iso}')">
-      </div></div>`;
+      </div><div class="qres" id="qres_${dd.iso}">${res}</div></div>`;
   }).join('');
   return hdr(d.name, 'إدخال سريع — ' + mlbl(m), '#/drv/' + id) + `<div class="wrap">
   <div class="card">
@@ -3128,6 +3150,23 @@ async function eqDrvXlsx(id) {
     const nm = 'كشف سواقين - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + (m ? ' - ' + m : '') + '.xlsx';
     await shareBookXlsx(bookXlsx([sh]), nm, 'كشف سواقين المعدة');
   } catch (err) { failBox('تعذّر توليد الإكسل', err); }
+}
+
+
+/* ---------- فلاتر الأقسام (اختيار متعدد) ---------- */
+const SEC_LBL = { work: 'الأعمال', drv: 'السواقين', exp: 'المصروفات', pay: 'المدفوعات', day: 'أيام العمل', adv: 'السلف' };
+function secOn(k) { return (!UI.sec || UI.sec[k] == null) ? 1 : +UI.sec[k]; }
+function secChips(keys) {
+  return `<div class="tabs" style="margin:0 0 8px">${keys.map(k => `<button class="${secOn(k) ? 'on' : ''}" onclick="UI.sec.${k}=${secOn(k) ? 0 : 1};render()">${SEC_LBL[k] || k}</button>`).join('')}</div>`;
+}
+function eqStatsSel(id) {
+  const s = stats(id);
+  const w = secOn('work') ? s.w : 0;
+  const dl = secOn('drv') ? s.dl : 0;
+  const dm = secOn('drv') ? s.dm : 0;
+  const d = dl + dm;
+  const x = secOn('exp') ? s.x : 0;
+  return { w: w, dl: dl, dm: dm, d: d, x: x, net: w - d - x, full: s };
 }
 
 /* ============ sheet / forms ============ */
