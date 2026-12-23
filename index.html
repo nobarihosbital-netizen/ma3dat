@@ -172,8 +172,6 @@ const mlbl = k => { if (!k) return 'بدون شهر'; const p = k.split('-'); re
 const uid = p => p + Math.random().toString(36).slice(2, 8);
 const shortCo = c => {
   if (!c) return 'بدون اسم';
-  if (c.indexOf('يورونوكس') >= 0) return 'يورونوكس';
-  if (c.indexOf('الزراعى') >= 0 || c.indexOf('بيتى') >= 0) return 'بيتي';
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
@@ -643,6 +641,7 @@ function vMonth() {
 
 function vMore() {
   const items = [
+    ['#/quote', 'عرض سعر', 'اعمل عرض سعر واطبعه PDF'],
     ['#/cust', 'العملاء', 'المحتسب والمحصل لكل عميل'],
     ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
     ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
@@ -690,6 +689,404 @@ function vSet() {
   <div style="font-size:11.5px;color:var(--mut);text-align:center;margin-top:10px">
     ${DB.ledger.length} حركة · ${DB.invoices.length} فاتورة · ${DB.driverLines.length} سطر سواقين · ${DB.rentals.reduce((s, r) => s + r.days.length, 0)} يوم إيجار
   </div></div>` + nav('more');
+}
+
+/* ============ quotations ============ */
+const QDEF = {
+  greet: 'Dear Mr. Ahmed,',
+  intro: 'In reference to the above subject, we are pleased to submit our offer below as follows:',
+  terms: [
+    { en: 'Price in EGP.', ar: 'السعر بالجنيه المصري.' },
+    { en: 'Price excluding any VAT and 14% Added Value Tax.', ar: 'السعر غير شامل ضريبة القيمة المضافة 14%.' },
+    { en: 'Any Extra Hours to be charged as additional work.', ar: 'أي ساعات إضافية تُحسب كعمل إضافي.' },
+    { en: 'Payment within 7-days from the date of delivery.', ar: 'السداد خلال 7 أيام من تاريخ التسليم.' },
+    { en: 'If our offer is acceptable, the client to provide an approved Purchase Order prior work commencement.', ar: 'في حال الموافقة على العرض، يلتزم العميل بإصدار أمر شراء معتمد قبل بدء العمل.' }
+  ],
+  sig: { name: 'Eid Basyouny', phones: '+2 01099888102  |  +2 01112060402  |  +2 01287817770', mails: 'trust-contracting@outlook.com  |  trust.3id@gamil.com' }
+};
+
+function qDef() {
+  if (!DB.quoteDef) DB.quoteDef = clone(QDEF);
+  if (!DB.quoteDef.terms) DB.quoteDef.terms = clone(QDEF.terms);
+  if (!DB.quoteDef.sig) DB.quoteDef.sig = clone(QDEF.sig);
+  return DB.quoteDef;
+}
+function quotes() {
+  if (!DB.quotes) DB.quotes = [];
+  return DB.quotes;
+}
+const qTotal = q => (q.items || []).reduce((s, it) => s + (it.qty || 0) * (it.rate || 0), 0);
+const qNo = q => q.no || '—';
+
+function vQuoteList() {
+  const list = quotes().slice().sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  return hdr('عرض سعر', 'العروض المحفوظة', '#/more') + `<div class="wrap">
+  ${list.length ? `<div class="card tight">${list.map(q => `<a class="tile" href="#/quote/${q.id}">
+    <div class="nm"><b>${esc(q.company || q.client || 'بدون عميل')}</b><span>${dmy(q.d)} · ${(q.items || []).length} بند</span></div>
+    <div class="amt num">${money(qTotal(q))}<small>الإجمالي</small></div></a>`).join('')}</div>`
+      : '<div class="card"><div class="empty">مفيش عروض محفوظة بعد</div></div>'}
+  <button class="btn" onclick="newQuote()">+ عرض سعر جديد</button>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+function vQuote(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return vQuoteList();
+  const d = qDef();
+  return hdr('عرض سعر', q.company || q.client || '', '#/quote') + `<div class="wrap">
+  <div class="card">
+    <label>التاريخ</label><input id="q-d" type="date" value="${esc(q.d)}">
+    <label>رقم العرض</label><input id="q-no" type="text" value="${esc(q.no || '')}" dir="ltr">
+    <label>اسم العميل</label><input id="q-client" type="text" value="${esc(q.client || '')}" dir="ltr">
+    <label>اسم الشركة</label><input id="q-company" type="text" value="${esc(q.company || '')}" dir="ltr">
+    <label>التحية</label><input id="q-greet" type="text" value="${esc(q.greet || '')}" dir="ltr">
+    <label>الموضوع</label><textarea id="q-subject" dir="ltr">${esc(q.subject || '')}</textarea>
+    <label>المقدمة</label><textarea id="q-intro" dir="ltr">${esc(q.intro || '')}</textarea>
+  </div>
+  <div class="sec">البنود</div>
+  <div class="card tight">
+    ${(q.items || []).map((it, i) => `<div style="padding:9px 12px;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <b style="font-size:12.5px">بند ${i + 1}</b>
+        <button class="btn danger sm" onclick="delQItem('${q.id}',${i})">حذف</button>
+      </div>
+      <textarea id="it-${i}-desc" dir="ltr" style="min-height:56px;margin-top:6px">${esc(it.desc || '')}</textarea>
+      <div class="inline" style="margin-top:6px">
+        <div><label style="margin-top:0">الكمية</label><input id="it-${i}-qty" type="number" step="any" value="${esc(it.qty)}"></div>
+        <div><label style="margin-top:0">الوحدة</label><input id="it-${i}-unit" type="text" value="${esc(it.unit || 'day')}" dir="ltr"></div>
+        <div><label style="margin-top:0">السعر</label><input id="it-${i}-rate" type="number" step="any" value="${esc(it.rate)}"></div>
+      </div>
+      <div style="font-size:12px;color:var(--mut);margin-top:4px">الإجمالي: <b class="num">${money((it.qty || 0) * (it.rate || 0))}</b></div>
+    </div>`).join('')}
+  </div>
+  <div class="inline" style="margin-top:6px">
+    <button class="btn ghost sm" onclick="addQItem('${q.id}')">+ بند</button>
+    <button class="btn ghost sm" onclick="saveQuote('${q.id}')">حفظ البنود</button>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <div class="h"><span class="lbl">إجمالي العرض</span><span class="val num">${money(qTotal(q))}</span></div>
+    <div style="font-size:11.5px;color:var(--mut)">غير شامل ضريبة القيمة المضافة 14%</div>
+  </div>
+  <div class="sec">الشروط</div>
+  <div class="card tight">
+    ${(q.terms || d.terms).map((t, i) => `<div style="padding:9px 12px;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <b style="font-size:12px">شرط ${i + 1}</b>
+        <button class="btn danger sm" onclick="delQTerm('${q.id}',${i})">حذف</button>
+      </div>
+      <input id="tm-${i}-en" type="text" dir="ltr" value="${esc(t.en || '')}" style="margin-top:6px">
+      <input id="tm-${i}-ar" type="text" dir="rtl" value="${esc(t.ar || '')}" style="margin-top:6px">
+    </div>`).join('')}
+  </div>
+  <div class="inline" style="margin-top:6px">
+    <button class="btn ghost sm" onclick="addQTerm('${q.id}')">+ شرط</button>
+    <button class="btn ghost sm" onclick="saveQDef('${q.id}')">احفظ الشروط كافتراضي</button>
+  </div>
+  <div class="sec">التوقيع</div>
+  <div class="card">
+    <label>الاسم</label><input id="q-sig" type="text" dir="ltr" value="${esc((q.sig || d.sig).name)}">
+    <label>التليفونات</label><input id="q-phones" type="text" dir="ltr" value="${esc((q.sig || d.sig).phones)}">
+    <label>الإيميلات</label><input id="q-mails" type="text" dir="ltr" value="${esc((q.sig || d.sig).mails)}">
+  </div>
+  <button class="btn" onclick="saveQuote('${q.id}')">حفظ العرض</button>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <button class="btn" style="flex:1" onclick="saveQuotePdf('${q.id}')">حفظ PDF</button>
+    <button class="btn ghost" style="flex:1" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
+  </div>
+  <button class="btn ghost" style="margin-top:8px" onclick="location.hash='#/quote/${q.id}/print'">معاينة العرض</button>
+  <button class="btn danger" style="margin-top:8px" onclick="delQuote('${q.id}')">حذف العرض</button>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+function vQuotePrint(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return vQuoteList();
+  const terms = q.terms || qDef().terms;
+  const sig = q.sig || qDef().sig;
+  const total = qTotal(q);
+  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#0d3b3a;padding:10px;display:flex;gap:8px">
+    <button class="btn sm" onclick="window.print()">طباعة / حفظ PDF</button>
+    <button class="btn ghost sm" style="background:#fff" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
+    <button class="btn ghost sm" style="background:#fff" onclick="location.hash='#/quote/${q.id}'">رجوع</button>
+  </div>
+  <div class="pq">
+    <div class="pq-frame">
+      <div class="pq-brand">TRUST</div>
+      <div class="pq-sub">General Contracting and supplies</div>
+      <div class="pq-ar">ترست للمقاولات العمومية والتوريدات الهندسية وتوريد المعدات الثقيلة والأوناش</div>
+      <div class="pq-meta">
+        <div>Date: ${esc(dmy(q.d))}</div>
+        <div class="pq-gap">${esc(q.client || '')}</div>
+        <div>${esc(q.company || '')}</div>
+        <div class="pq-gap">${esc(q.greet || '')}</div>
+        <div class="pq-subj"><b>Subject:</b> ${esc(q.subject || '')}</div>
+        <div class="pq-rule"></div>
+        <div class="pq-intro">${esc(q.intro || '')}</div>
+        <table class="pq-tbl">
+          <thead><tr><th class="c" style="width:9%">S/N</th><th>Description</th><th class="c" style="width:14%">UOM</th><th class="c" style="width:14%">Rate</th><th class="c" style="width:16%">Total</th></tr></thead>
+          <tbody>${(q.items || []).map((it, i) => `<tr>
+            <td class="c">${i + 1}</td>
+            <td class="desc">${esc(it.desc || '').replace(/\n/g, '<br>')}</td>
+            <td class="c">${esc((it.qty || 0) + ' ' + (it.unit || '') + ((it.qty || 0) > 1 ? 's' : ''))}</td>
+            <td class="c">${money(it.rate)}</td>
+            <td class="c">${money((it.qty || 0) * (it.rate || 0))}</td></tr>`).join('')}
+            <tr class="pq-tot"><td colspan="4" class="c">Total</td><td class="c">${money(total)}</td></tr>
+          </tbody>
+        </table>
+        <div class="pq-terms">
+          <div class="pq-th">Terms &amp; Conditions:</div>
+          ${terms.map(t => `<div class="pq-term"><div class="en">•${esc(t.en || '')}</div>${t.ar ? `<div class="ar">${esc(t.ar)}</div>` : ''}</div>`).join('')}
+        </div>
+        <div class="pq-thanks">Thank you for giving us this opportunity to serve you.</div>
+        <div class="pq-gap">Regards.</div>
+        <div>Trust Contracting</div>
+        <div class="pq-gap">${esc(sig.name || '')}</div>
+        <div class="pq-phones">${esc(sig.phones || '')}</div>
+        <div class="pq-mails">${esc(sig.mails || '')}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---- handlers ---- */
+function newQuote() {
+  const d = qDef();
+  const q = {
+    id: uid('Q'), no: '', d: today(), client: '', company: '', greet: d.greet, intro: d.intro,
+    subject: '', items: [{ desc: '', qty: 1, unit: 'day', rate: 0 }],
+    terms: clone(d.terms), sig: clone(d.sig)
+  };
+  quotes().push(q);
+  save();
+  location.hash = '#/quote/' + q.id;
+  render();
+}
+function saveQuote(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  const v = k => { const e = document.getElementById(k); return e ? e.value.trim() : ''; };
+  const n = k => { const e = document.getElementById(k); return e ? n2(e.value) : 0; };
+  q.d = v('q-d'); q.no = v('q-no'); q.client = v('q-client'); q.company = v('q-company');
+  q.greet = v('q-greet'); q.subject = v('q-subject'); q.intro = v('q-intro');
+  q.items = (q.items || []).map((it, i) => ({
+    desc: v('it-' + i + '-desc'), qty: n('it-' + i + '-qty'), unit: v('it-' + i + '-unit'), rate: n('it-' + i + '-rate')
+  }));
+  q.terms = (q.terms || []).map((t, i) => ({ en: v('tm-' + i + '-en'), ar: v('tm-' + i + '-ar') }));
+  q.sig = { name: v('q-sig'), phones: v('q-phones'), mails: v('q-mails') };
+  save();
+  toast('اتحفظ');
+  render();
+}
+function saveQDef(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  DB.quoteDef = clone({ greet: q.greet, intro: q.intro, terms: q.terms, sig: q.sig });
+  save();
+  toast('الشروط دي بقت الافتراضي');
+}
+function delQuote(id) {
+  if (!DB._del || DB._del !== id) { DB._del = id; toast('اضغط حذف تاني للتأكيد'); return; }
+  DB.quotes = quotes().filter(x => x.id !== id);
+  DB._del = null;
+  save();
+  location.hash = '#/quote';
+  render();
+  toast('اتحذف');
+}
+function addQItem(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  q.items.push({ desc: '', qty: 1, unit: 'day', rate: 0 });
+  save(); render();
+}
+function delQItem(id, i) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  q.items.splice(i, 1);
+  save(); render();
+}
+function addQTerm(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  q.terms.push({ en: '', ar: '' });
+  save(); render();
+}
+function delQTerm(id, i) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  q.terms.splice(i, 1);
+  save(); render();
+}
+
+
+/* ============ quotation exports ============ */
+function qxesc(s) {
+  return String(s == null ? '' : s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function crc32(buf) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) {
+    crc ^= buf[i];
+    for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  const dt = new Date();
+  const t = (dt.getHours() << 11) | (dt.getMinutes() << 5) | (dt.getSeconds() >> 1);
+  const d = ((dt.getFullYear() - 1980) << 9) | ((dt.getMonth() + 1) << 5) | dt.getDate();
+  files.forEach(f => {
+    const nb = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const lh = new Uint8Array(30 + nb.length);
+    const v = new DataView(lh.buffer);
+    v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true);
+    v.setUint16(8, 0, true); v.setUint16(10, t, true); v.setUint16(12, d, true);
+    v.setUint32(14, crc, true); v.setUint32(18, f.data.length, true); v.setUint32(22, f.data.length, true);
+    v.setUint16(26, nb.length, true); v.setUint16(28, 0, true);
+    lh.set(nb, 30);
+    parts.push(lh, f.data);
+    const ch = new Uint8Array(46 + nb.length);
+    const c = new DataView(ch.buffer);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true);
+    c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, t, true); c.setUint16(14, d, true);
+    c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true);
+    c.setUint16(28, nb.length, true); c.setUint16(30, 0, true); c.setUint16(32, 0, true);
+    c.setUint16(34, 0, true); c.setUint16(36, 0, true); c.setUint32(38, 0, true);
+    c.setUint32(42, offset, true);
+    ch.set(nb, 46);
+    central.push(ch);
+    offset += lh.length + f.data.length;
+  });
+  let cdSize = 0;
+  central.forEach(c => cdSize += c.length);
+  const eocd = new Uint8Array(22);
+  const e = new DataView(eocd.buffer);
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
+  const all = parts.concat(central, [eocd]);
+  let len = 0;
+  all.forEach(a => len += a.length);
+  const out = new Uint8Array(len);
+  let p = 0;
+  all.forEach(a => { out.set(a, p); p += a.length; });
+  return out;
+}
+function qCol(i) { return 'ABCDEFGHIJ'.charAt(i); }
+function qCell(ref, val, st) {
+  if (val === '' || val == null) return `<c r="${ref}" s="${st}"/>`;
+  if (typeof val === 'number') return `<c r="${ref}" s="${st}"><v>${val}</v></c>`;
+  return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${qxesc(val)}</t></is></c>`;
+}
+function quoteXlsx(q) {
+  const enc = new TextEncoder();
+  const terms = q.terms || qDef().terms, sig = q.sig || qDef().sig;
+  const rows = [], merges = [];
+  const W = { A: 6, B: 52, C: 12, D: 14, E: 16 };
+  const nLines = (text, cap) => String(text == null ? '' : text).split('\n')
+    .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / cap)), 0);
+  const push = (cells, merge, fixedHt) => {
+    const merged = !!merge;
+    let n = 1;
+    cells.forEach((c, i) => {
+      if (c.v === '' || c.v == null) return;
+      const cap = merged ? 92 : Math.max(6, W[qCol(i)] - 2);
+      n = Math.max(n, nLines(c.v, cap));
+    });
+    rows.push({ cells, ht: fixedHt || n * 15 + 3 });
+    if (merged) merges.push(`A${rows.length}:${merge === true ? 'E' : merge}${rows.length}`);
+  };
+  push([{ v: 'TRUST', s: 1 }], true, 26);
+  push([{ v: 'General Contracting and Supplies', s: 7 }], true, 19);
+  push([{ v: 'ترست للمقاولات العمومية والتوريدات الهندسية وتوريد المعدات الثقيلة والأوناش', s: 8 }], true, 18);
+  push([]);
+  push([{ v: 'Date: ' + dmy(q.d), s: 0 }], true);
+  push([{ v: q.client || '', s: 0 }], true);
+  push([{ v: q.company || '', s: 0 }], true);
+  push([]);
+  push([{ v: q.greet || '', s: 0 }], true);
+  push([{ v: 'Subject: ' + (q.subject || ''), s: 6 }], true);
+  push([{ v: q.intro || '', s: 0 }], true);
+  push([]);
+  push([{ v: 'S/N', s: 2 }, { v: 'Description', s: 2 }, { v: 'UOM', s: 2 }, { v: 'Rate', s: 2 }, { v: 'Total', s: 2 }], false, 18);
+  (q.items || []).forEach((it, i) => {
+    const qty = it.qty || 0;
+    push([{ v: i + 1, s: 9 }, { v: it.desc || '', s: 3 },
+      { v: qty + ' ' + (it.unit || '') + (qty > 1 ? 's' : ''), s: 9 },
+      { v: it.rate || 0, s: 4 }, { v: qty * (it.rate || 0), s: 4 }]);
+  });
+  push([{ v: 'Total', s: 10 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: qTotal(q), s: 5 }], 'D', 18);
+  push([]);
+  push([{ v: 'Terms & Conditions:', s: 6 }], true);
+  terms.forEach(t => {
+    if (t.en) push([{ v: '• ' + t.en, s: 0 }], true);
+    if (t.ar) push([{ v: t.ar, s: 8 }], true);
+  });
+  push([]);
+  push([{ v: 'Thank you for giving us this opportunity to serve you.', s: 0 }], true);
+  push([{ v: 'Regards.', s: 0 }], true);
+  push([{ v: 'Trust Contracting', s: 0 }], true);
+  push([{ v: sig.name || '', s: 0 }], true);
+  push([{ v: sig.phones || '', s: 7 }], true);
+  push([{ v: sig.mails || '', s: 0 }], true);
+
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${rows.length}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="52" customWidth="1"/><col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="16" customWidth="1"/></cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF1A5FA8"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="4" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Quotation" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const wbr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+
+  return zipStore([
+    { name: '[Content_Types].xml', data: enc.encode(ct) },
+    { name: '_rels/.rels', data: enc.encode(rels) },
+    { name: 'xl/workbook.xml', data: enc.encode(wb) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbr) },
+    { name: 'xl/styles.xml', data: enc.encode(styles) },
+    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) }
+  ]);
+}
+function downloadQ(name, blob) {
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 4000);
+    toast('اتنزّل: ' + name);
+  } catch (e) { toast('المتصفح منع التنزيل'); }
+}
+function saveQuoteXlsx(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  const nm = 'Quotation_' + String(q.no || q.d || '').replace(/[^\w\u0600-\u06FF\-]/g, '-') + '.xlsx';
+  downloadQ(nm, new Blob([quoteXlsx(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}
+function saveQuotePdf(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  location.hash = '#/quote/' + id + '/print';
+  render();
+  window.print();
 }
 
 /* ============ sheet / forms ============ */
@@ -1076,6 +1473,7 @@ function render() {
     else if (p[0] === 'debt') html = vDebt();
     else if (p[0] === 'month') html = vMonth();
     else if (p[0] === 'more') html = vMore();
+    else if (p[0] === 'quote') html = p[1] ? (p[2] === 'print' ? vQuotePrint(p[1]) : vQuote(p[1])) : vQuoteList();
     else if (p[0] === 'set') html = vSet();
     else html = vHome();
   } catch (e) {
