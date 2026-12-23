@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 142;
+const BUILD = 143;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -698,6 +698,7 @@ function vEqList() {
   <button class="btn" onclick="addEquipment()" style="margin-top:10px">+ إضافة معدة</button>
   <button class="btn ghost" style="margin-top:8px" onclick="location.hash='#/cos'">🏢 شركات العقود — كشوف حساب الشركات</button>
   <button class="btn ghost" onclick="eqOpenImport()" style="margin-top:6px">استيراد أرصدة افتتاحية</button>
+  ${badOpenRows().length ? `<button class="btn ghost" style="margin-top:6px;border-color:#e8c98a;background:#fffdf6;color:#8a6d2f" onclick="location.hash='#/openfix'">⚠ ${badOpenRows().length} صف رصيد افتتاحي بايظ — راجعه</button>` : ''}
   <div style="height:8px"></div></div>` + nav('eq');
 }
 
@@ -5348,6 +5349,37 @@ function showPerson(id) {
   const p = personById(id); if (!p) return;
   p.hidden = false; save(); render(); toast('رجع للقايمة');
 }
+function badOpenRows() {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const eqNames = (DB.equipment || []).map(e => nmNorm(e.name)).filter(Boolean);
+  return (DB.compOpen || []).filter(o => {
+    const u = String(o.until || '').trim();
+    const nm = nmNorm(o.name);
+    const looksEq = eqNames.some(x => nm.indexOf(x) >= 0 || x.indexOf(nm) >= 0);
+    return !iso.test(u) || looksEq;
+  });
+}
+function delBadOpen(id) {
+  const o = (DB.compOpen || []).find(x => x.id === id);
+  if (!o) return;
+  DB.compOpen = (DB.compOpen || []).filter(x => x.id !== id);
+  save(); render(); toast('اتمسح الصف: ' + String(o.name || '').slice(0, 24));
+}
+function vOpenFix() {
+  const rows = badOpenRows();
+  return hdr('أرصدة افتتاحية فيها مشكلة', rows.length + ' صف', '#/eq') + `<div class="wrap">
+  <div class="card" style="background:#fffdf6;border-color:#e8c98a">
+    <div style="font-weight:800;color:#8a6d2f">${rows.length} صف رصيد افتتاحي شكله بايظ</div>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">دي صفوف اتسجلت بأعمدة مزحلقة (اسم فيه أرقام، أو تاريخ مش تاريخ). الصفوف دي مش داخلة في أي حساب، فمسحها مش هيغيّر أي رقم في التقرير.</div>
+  </div>
+  <div class="card tight">
+    ${rows.map(o => `<div class="row">
+      <div class="g"><b>${esc(o.name)}</b><span>التاريخ: ${esc(String(o.until || 'فاضي'))} · المبلغ ${money(o.a)}</span></div>
+      <button class="btn danger sm" style="width:auto;padding:5px 10px" onclick="delBadOpen('${o.id}')">امسحه</button>
+    </div>`).join('') || '<div class="empty">مفيش صفوف بايظة — تمام</div>'}
+  </div>
+  <div style="height:8px"></div></div>` + nav('eq');
+}
 function eqNamedMoves() {
   const norm = x => String(x || '').replace(/\s+/g, ' ').trim();
   const names = DB.equipment.map(e => norm(e.name)).filter(Boolean);
@@ -6277,6 +6309,7 @@ function render() {
     else if (p[0] === 'eq') html = p[1] ? vEq(p[1]) : vEqList();
     else if (p[0] === 'inv') html = vInv();
     else if (p[0] === 'cos') html = (p[1] === 'fix') ? vCosFix() : vCos();
+    else if (p[0] === 'openfix') html = vOpenFix();
     else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'quick') html = vQuick(p[1]);
