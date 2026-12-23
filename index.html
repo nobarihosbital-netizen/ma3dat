@@ -148,6 +148,7 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 .pq-thanks{margin-top:14px}
 .pq-phones{text-align:center;font-weight:700;margin-top:8px}
 .pq-mails{text-align:center;color:#1a5fa8;margin-top:2px}
+.pq-signer{border-top:1px solid #000;margin-top:14px;padding-top:6px;text-align:center;font-size:10pt}
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff;padding:0;margin:0}
@@ -183,7 +184,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 9;
+const BUILD = 10;
 let DB = null, memOnly = false;
 
 function load() {
@@ -823,7 +824,7 @@ function vQuote(id) {
     <label>التليفونات</label><input id="q-phones" type="text" dir="ltr" value="${esc((q.sig || d.sig).phones)}">
     <label>الإيميلات</label><input id="q-mails" type="text" dir="ltr" value="${esc((q.sig || d.sig).mails)}">
   </div>
-  <button class="btn" onclick="saveQuote('${q.id}')">حفظ العرض</button>
+  <button class="btn" onclick="saveQuotePreview('${q.id}')">حفظ العرض</button>
   <div style="display:flex;gap:8px;margin-top:8px">
     <button class="btn" style="flex:1" onclick="saveQuotePdf('${q.id}')">حفظ PDF</button>
     <button class="btn ghost" style="flex:1" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
@@ -839,10 +840,14 @@ function vQuotePrint(id) {
   const terms = q.terms || qDef().terms;
   const sig = q.sig || qDef().sig;
   const total = qTotal(q);
-  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#0d3b3a;padding:10px;display:flex;gap:8px">
-    <button class="btn sm" onclick="window.print()">طباعة / حفظ PDF</button>
-    <button class="btn ghost sm" style="background:#fff" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
-    <button class="btn ghost sm" style="background:#fff" onclick="location.hash='#/quote/${q.id}'">رجوع</button>
+  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#0d3b3a;padding:10px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sm" style="flex:1" onclick="shareQuote('${q.id}')">مشاركة</button>
+      <button class="btn ghost sm" style="background:#fff" onclick="window.print()">حفظ PDF</button>
+      <button class="btn ghost sm" style="background:#fff" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
+      <button class="btn ghost sm" style="background:#fff" onclick="location.hash='#/quote/${q.id}'">تعديل</button>
+    </div>
+    <div style="color:#cfe3df;font-size:11px;margin-top:6px">دي المعاينة الجاهزة. «مشاركة» تفتح مشاركة الملف على التليفون، و«حفظ PDF» من نافذة الطباعة اختار «حفظ في الملفات».</div>
   </div>
   <div class="pq">
     <div class="pq-frame">
@@ -878,6 +883,7 @@ function vQuotePrint(id) {
         <div class="pq-gap">${esc(sig.name || '')}</div>
         <div class="pq-phones">${esc(sig.phones || '')}</div>
         <div class="pq-mails">${esc(sig.mails || '')}</div>
+        <div class="pq-signer"><b>محمد سيد عبدالسلام</b> — محاسب — 01111408856</div>
       </div>
     </div>
   </div>`;
@@ -1073,6 +1079,8 @@ function quoteXlsx(q) {
   push([{ v: sig.name || '', s: 0 }], true);
   push([{ v: sig.phones || '', s: 7 }], true);
   push([{ v: sig.mails || '', s: 0 }], true);
+  push([]);
+  push([{ v: 'محمد سيد عبدالسلام — محاسب — 01111408856', s: 6 }], true);
 
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${rows.length}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="52" customWidth="1"/><col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="16" customWidth="1"/></cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
@@ -1122,6 +1130,32 @@ function saveQuotePdf(id) {
   location.hash = '#/quote/' + id + '/print';
   render();
   window.print();
+}
+
+function saveQuotePreview(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  location.hash = '#/quote/' + id + '/print';
+  render();
+  toast('اتحفظ — دي المعاينة');
+}
+async function shareQuote(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return;
+  saveQuote(id);
+  const nm = 'Quotation_' + String(q.no || q.d || '').replace(/[^\w\u0600-\u06FF\-]/g, '-') + '.xlsx';
+  const title = 'عرض سعر' + (q.company ? ' — ' + q.company : (q.client ? ' — ' + q.client : ''));
+  let file = null;
+  try { file = new File([quoteXlsx(q)], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) { file = null; }
+  try {
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: title });
+      return;
+    }
+    if (navigator.share) { await navigator.share({ title: title, text: title }); return; }
+  } catch (e) { return; }
+  downloadQ(nm, new Blob([quoteXlsx(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 
 /* ============ sheet / forms ============ */
