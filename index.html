@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 101;
+const BUILD = 102;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4273,7 +4273,7 @@ function repData() {
     const oNet = (op && op.until && String(op.until) <= String(R.to || '9999-12-31')) ? R2((+op.w || 0) - (+op.d || 0) - (+op.x || 0)) : 0;
     return Object.assign({}, e, { w: R2(e.w), d: R2(e.d), x: R2(e.x), net: R2(e.net), o: oNet, netAll: R2(e.net) + oNet });
   });
-  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, lockedInvCount, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: openNet, currentBal: R2(openNet + netR) };
+  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, lockedInvCount, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: Math.round(openNet), currentBal: Math.round(openNet + netR) };
 }
 function vRep() {
   const R = repRange();
@@ -4307,7 +4307,7 @@ function vRep() {
     <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">
       الأعمال والسواقين والمصروفات كلهم صفر لأن مفيش إدخالات في الفترة — مش مشكلة في الحساب.
       ${d.paidCo ? 'المدفوعات اللي ظاهرة (' + money(d.paidCo) + ') هي تحصيلات اتسجلت في نفس الفترة.' : ''}
-      ${d.openSum.n ? 'الأرصدة الافتتاحية مسجلة كأساس (' + money(d.openSum.w - d.openSum.d - d.openSum.x) + ') ومش بتتحسب مع حركة الفترة.' : ''}
+      ${d.openSum.n ? 'الأرصدة الافتتاحية مسجلة كأساس (' + money(Math.round(d.openSum.w - d.openSum.d - d.openSum.x)) + ') ومش بتتحسب مع حركة الفترة.' : ''}
     </div></div>` : ''}
   ${d.openSum.n ? `<div class="card" style="background:#f7f9fc">
     <div class="kv"><span>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} — أساس داخل حساب الفترة</span><b class="num">${money(d.openNet)}</b></div>
@@ -4461,20 +4461,21 @@ function taxRows() {
 }
 function vTax() {
   const rows = taxRows();
+  const liveRows = rows.filter(x => x.m >= '2026-11');
   const open = DB.taxOpen || null;
   const openBal = open ? (+open.bal || 0) : 0;
   const last = rows[rows.length - 1] || { rem: 0, result: 0, paid: 0 };
-  const finalRem = (openBal > 0 ? openBal : 0) + rows.reduce((s, x) => s + x.rem, 0) + (openBal < 0 && !rows.length ? openBal : 0);
-  const openDue = rows.filter(x => Math.abs(x.rem) > 0.5);
-  const totDue = rows.reduce((s, x) => s + (x.rem > 0 ? x.rem : 0), 0);
-  const totCredit = rows.reduce((s, x) => s + (x.rem < 0 ? -x.rem : 0), 0);
+  const finalRem = (openBal > 0 ? openBal : 0) + liveRows.reduce((s, x) => s + x.rem, 0) + (openBal < 0 && !liveRows.length ? openBal : 0);
+  const openDue = liveRows.filter(x => Math.abs(x.rem) > 0.5);
+  const totDue = liveRows.reduce((s, x) => s + (x.rem > 0 ? x.rem : 0), 0);
+  const totCredit = liveRows.reduce((s, x) => s + (x.rem < 0 ? -x.rem : 0), 0);
   return hdr('الضرائب', 'ق.م.م والمستحقات الشهرية', '#/more') + `<div class="wrap">
   <div class="card">
     <div class="h"><span class="lbl">الباقي عليك (آخر الشهور)</span><span class="val num ${finalRem > 0 ? 'warn' : 'pos'}">${money(finalRem)}</span></div>
     <div class="grid g3">
       <div class="stat"><span class="k">مستحق عليك</span><span class="v num warn">${money(totDue)}</span></div>
       <div class="stat"><span class="k">رصيد دائن لك</span><span class="v num pos">${money(totCredit)}</span></div>
-      <div class="stat"><span class="k">مسدد</span><span class="v num">${money(rows.reduce((s, x) => s + x.paid, 0))}</span></div>
+      <div class="stat"><span class="k">مسدد</span><span class="v num">${money(liveRows.reduce((s, x) => s + x.paid, 0))}</span></div>
     </div>
   </div>
   ${openDue.length ? `<div class="card" style="border-color:#e8c98a;background:#fffdf6">
