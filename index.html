@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 117;
+const BUILD = 118;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -708,6 +708,12 @@ function vEq(id) {
   if (UI.eqFilter !== 'all') rows = rows.filter(r => r.k === UI.eqFilter);
   rows = rows.slice().sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.id.localeCompare(a.id));
   const KIND = { work: ['أعمال', '#1f4e79'], driver: ['سائق', '#a2540f'], expense: ['مصروف', '#b3261e'] };
+  const _op = eqOpenOf(id);
+  const _cut = eqCut(id);
+  let _run = _op ? ((+_op.w || 0) - (+_op.d || 0) - (+_op.x || 0)) : 0;
+  const balMap = {};
+  ledgerOf(id).filter(r => !isPre(r.d, _cut)).slice().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')) || String(a.id).localeCompare(String(b.id)))
+    .forEach(r => { if (r.k === 'expense' || r.k === 'driver') _run -= (+r.a || 0); else _run += (+r.a || 0); balMap[r.id] = _run; });
   return hdr(e.name, e.note || '') + `<div class="wrap">
   ${monthSel()}
   ${eqPickers(id)}
@@ -818,7 +824,7 @@ function vEq(id) {
         ${on ? o.rs.map(r => `<div class="row" style="background:#f5f8fc" onclick="${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">
           <div style="width:4px;height:26px;border-radius:3px;background:${KIND[r.k][1]}"></div>
           <div class="g"><b style="font-weight:600">${esc(r.k === 'work' ? (r.who || 'بدون عميل') : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
-            <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}${isPre(r.d, eqCut(id)) ? ' · <b style="color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</b>' : ''}</span></div>
+            <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}${isPre(r.d, eqCut(id)) ? ' · <b style="color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</b>' : ' · <b>الرصيد ' + money(balMap[r.id] || 0) + '</b>'}</span></div>
           <button class="btn ghost sm" style="width:auto;padding:4px 10px;margin-left:6px" onclick="event.stopPropagation();${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">تعديل</button>
           <div class="a num ${r.k === 'expense' ? 'neg' : ''}" style="${isPre(r.d, eqCut(id)) ? 'opacity:.55;text-decoration:line-through' : ''}">${money(r.a)}</div></div>`).join('') : ''}`;
       }).join('');
