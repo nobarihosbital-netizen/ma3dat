@@ -156,6 +156,50 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
   .pq{max-width:none;width:210mm;min-height:297mm;padding:9mm;box-sizing:border-box}
   .pq-frame{min-height:279mm;box-sizing:border-box}
 }
+
+/* ---- quotation sheet v2 (company grade) ---- */
+.qwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#e7ecea;padding-bottom:12px}
+@media (max-width:860px){.qwrap{direction:ltr}.qsheet{min-width:760px;margin:0}}
+@media print{.qwrap{overflow:visible;background:#fff;padding:0}.qsheet{min-width:0}}
+.qsheet{background:#fff;color:#16211f;font-family:"Times New Roman",Times,serif;direction:ltr;text-align:left;max-width:210mm;margin:0 auto;padding:9mm;box-sizing:border-box;border-top:6px solid #0d3b3a}
+.qsheet .sh-head{display:flex;justify-content:space-between;align-items:flex-start;gap:7mm;padding-bottom:4mm;border-bottom:2.5px solid #0d3b3a}
+.qsheet .sh-logo{width:50mm;max-height:20mm;object-fit:contain}
+.qsheet .sh-co{text-align:right;direction:rtl;line-height:1.45;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif}
+.qsheet .sh-co b{display:block;font-size:12.5pt;color:#0d3b3a;font-weight:700}
+.qsheet .sh-co span{display:block;font-size:9pt;color:#4a5c58;margin-top:.6mm}
+.qsheet .sh-co .sh-cn{margin-top:1.8mm;font-size:8.5pt;color:#0d3b3a;font-weight:700}
+.qsheet .sh-title{margin-top:4mm;background:#0d3b3a;color:#fff;font-weight:700;letter-spacing:.05em;font-size:10.5pt;padding:2.2mm 4mm;border-bottom:3px solid #b8873a}
+.qsheet .sh-meta{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d7e0dd;border-top:0;margin:0 0 0}
+.qsheet .sh-meta div{display:flex;justify-content:space-between;gap:3mm;padding:1.9mm 3mm;font-size:9pt;border-bottom:1px solid #e6ecea;background:#f6faf9}
+.qsheet .sh-meta div:nth-child(odd){border-right:1px solid #e6ecea}
+.qsheet .sh-meta span{color:#5c6f6b}
+.qsheet .sh-meta b{color:#0d3b3a;font-weight:700}
+.qsheet .sh-subj{margin-top:4mm;font-size:9.5pt}
+.qsheet .sh-intro{margin-top:1.5mm;font-size:9pt;color:#3c4a47;line-height:1.5}
+.qsheet .sh-tbl{width:100%;border-collapse:collapse;margin-top:4mm;font-size:9.5pt}
+.qsheet .sh-tbl th{background:#0d3b3a;color:#fff;border:1px solid #0d3b3a;padding:2.4mm 2mm;font-size:8.5pt;font-weight:700;line-height:1.3}
+.qsheet .sh-tbl td{border:1px solid #d7e0dd;padding:2.2mm 2.5mm;vertical-align:middle;background:#fff}
+.qsheet .sh-tbl tbody tr:nth-child(even) td{background:#f3f8f6}
+.qsheet .sh-tbl .c{text-align:center}
+.qsheet .num{font-variant-numeric:tabular-nums;direction:ltr}
+.qsheet .sh-tot{display:flex;justify-content:flex-end;margin-top:4mm}
+.qsheet .sh-tot table{border-collapse:collapse;min-width:78mm;font-size:9.5pt}
+.qsheet .sh-tot td{padding:2mm 3mm;border:1px solid #d7e0dd;background:#fff}
+.qsheet .sh-tot tr:first-child td{background:#f3f8f6}
+.qsheet .sh-tot tr.grand td{background:#0d3b3a;color:#fff;font-weight:700;font-size:10.5pt;border-color:#0d3b3a}
+.qsheet .sh-terms{margin-top:5mm;font-size:9pt;border-top:2px solid #b8873a;padding-top:3mm}
+.qsheet .sh-th{font-weight:700;color:#0d3b3a;font-size:10pt;margin-bottom:1.5mm}
+.qsheet .sh-t .ar{direction:rtl;text-align:right;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif;font-size:9pt;line-height:1.55;margin-top:1.6mm}
+.qsheet .sh-t .en{font-size:8pt;color:#5c6f6b;margin-top:.4mm;line-height:1.35;direction:rtl;text-align:right;font-family:"Times New Roman",Times,serif}
+.qsheet .sh-sign{display:flex;justify-content:space-between;gap:8mm;margin-top:6mm;font-size:9pt;border-top:1px dashed #cfdad7;padding-top:3mm}
+.qsheet .sh-lbl{color:#5c6f6b;font-size:8pt}
+.qsheet .sh-line{height:10mm}
+.qsheet .sh-foot{margin-top:5mm;background:#0d3b3a;color:#fff;font-weight:700;font-size:9.5pt;text-align:center;padding:2.6mm;letter-spacing:.02em}
+@media print{
+  .qsheet{max-width:none;width:210mm;min-height:0;padding:8mm 9mm;border-top-width:6px}
+  .qsheet .sh-tbl tr,.qsheet .sh-tot tr,.qsheet .sh-sign,.qsheet .sh-t{break-inside:avoid;page-break-inside:avoid}
+  .qsheet .sh-tbl thead{display:table-header-group}
+}
 </style>
 </head>
 <body>
@@ -184,7 +228,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 10;
+const BUILD = 12;
 let DB = null, memOnly = false;
 
 function load() {
@@ -311,9 +355,6 @@ const CONTACT = [
 /* ============ views ============ */
 function vWelcome() {
   return hdr(APP_NAME, APP_SUB, null, true) + `<div class="wrap">
-  <a class="tile" href="#/quote" style="background:var(--acc2);color:#fff;border:0;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 14px;border-radius:14px">
-    <span style="font-size:13.5px;font-weight:700">عرض سعر <span style="font-weight:400;opacity:.78;font-size:11.5px">— اعمل عرض واطبعه PDF أو Excel</span></span>
-    <span style="font-size:18px;opacity:.85">‹</span></a>
   <div class="card">
     <div style="font-size:16px;font-weight:700;margin-bottom:6px">التطبيق جاهز، وناقص بس بياناتك</div>
     <div style="font-size:13.5px;color:var(--mut);line-height:1.7">
@@ -341,9 +382,6 @@ function vHome() {
   const debtOpen = DB.debts.filter(d => d.st === 'open').reduce((s, d) => s + d.a, 0);
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   return hdr(APP_NAME, APP_SUB, null, true) + `<div class="wrap">
-  <a class="tile" href="#/quote" style="background:var(--acc2);color:#fff;border:0;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 14px;border-radius:14px">
-    <span style="font-size:13.5px;font-weight:700">عرض سعر <span style="font-weight:400;opacity:.78;font-size:11.5px">— اعمل عرض واطبعه PDF أو Excel</span></span>
-    <span style="font-size:18px;opacity:.85">‹</span></a>
   ${memOnly ? '<div class="warnbar">وضع مؤقت: التطبيق مش قادر يحفظ على الجهاز هنا. التعديلات هتضيع لما تقفل الصفحة. افتحه من لينك (مش ملف) عشان الحفظ يشتغل.</div>' : ''}
   <div class="card">
     <div class="h"><span class="lbl">صافي المعدات</span><span class="val num ${t.net < 0 ? 'neg' : ''}">${money(t.net)}</span></div>
@@ -775,6 +813,9 @@ function vQuote(id) {
     <label>رقم العرض</label><input id="q-no" type="text" value="${esc(q.no || '')}" dir="ltr">
     <label>اسم العميل</label><input id="q-client" type="text" value="${esc(q.client || '')}" dir="ltr">
     <label>اسم الشركة</label><input id="q-company" type="text" value="${esc(q.company || '')}" dir="ltr">
+    <label>رقم التواصل (العميل)</label><input id="q-cphone" type="text" value="${esc(q.cphone || '')}" dir="ltr">
+    <label>صلاحية العرض (أيام)</label><input id="q-valid" type="number" inputmode="numeric" value="${q.valid == null ? 15 : q.valid}">
+    <label>نسبة الضريبة %</label><input id="q-vat" type="number" inputmode="decimal" value="${q.vat == null ? 14 : q.vat}">
     <label>التحية</label><input id="q-greet" type="text" value="${esc(q.greet || '')}" dir="ltr">
     <label>الموضوع</label><textarea id="q-subject" dir="ltr">${esc(q.subject || '')}</textarea>
     <label>المقدمة</label><textarea id="q-intro" dir="ltr">${esc(q.intro || '')}</textarea>
@@ -895,6 +936,7 @@ function newQuote() {
   const q = {
     id: uid('Q'), no: '', d: today(), client: '', company: '', greet: d.greet, intro: d.intro,
     subject: '', items: [{ desc: '', qty: 1, unit: 'day', rate: 0 }],
+    cphone: '', valid: 15, vat: 14,
     terms: clone(d.terms), sig: clone(d.sig)
   };
   quotes().push(q);
@@ -909,6 +951,9 @@ function saveQuote(id) {
   const n = k => { const e = document.getElementById(k); return e ? n2(e.value) : 0; };
   q.d = v('q-d'); q.no = v('q-no'); q.client = v('q-client'); q.company = v('q-company');
   q.greet = v('q-greet'); q.subject = v('q-subject'); q.intro = v('q-intro');
+  q.cphone = v('q-cphone');
+  q.valid = v('q-valid') === '' ? 15 : n2(v('q-valid'));
+  q.vat = v('q-vat') === '' ? 14 : n2(v('q-vat'));
   q.items = (q.items || []).map((it, i) => ({
     desc: v('it-' + i + '-desc'), qty: n('it-' + i + '-qty'), unit: v('it-' + i + '-unit'), rate: n('it-' + i + '-rate')
   }));
@@ -1156,6 +1201,181 @@ async function shareQuote(id) {
     if (navigator.share) { await navigator.share({ title: title, text: title }); return; }
   } catch (e) { return; }
   downloadQ(nm, new Blob([quoteXlsx(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}
+
+/* ============ quotation sheet v2 (company-grade layout) ============ */
+const QCO = { green: '#0d3b3a', gold: '#b8873a', ar: '"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif' };
+const qSub = q => (q.items || []).reduce((s, it) => s + (it.qty || 0) * (it.rate || 0), 0);
+const qVatPct = q => (q.vat == null ? 14 : +q.vat);
+const qTax = q => Math.round(qSub(q) * qVatPct(q)) / 100;
+const qGrand = q => Math.round((qSub(q) + qTax(q)) * 100) / 100;
+const qValid = q => (q.valid == null ? 15 : +q.valid);
+
+function vQuotePrint(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return vQuoteList();
+  const terms = q.terms || qDef().terms;
+  const sig = q.sig || qDef().sig;
+  const sub = qSub(q), tax = qTax(q), grand = qGrand(q);
+  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#0d3b3a;padding:10px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sm" style="flex:1" onclick="shareQuote('${q.id}')">مشاركة</button>
+      <button class="btn ghost sm" style="background:#fff" onclick="window.print()">حفظ PDF</button>
+      <button class="btn ghost sm" style="background:#fff" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
+      <button class="btn ghost sm" style="background:#fff" onclick="location.hash='#/quote/${q.id}'">تعديل</button>
+    </div>
+    <div style="color:#cfe3df;font-size:11px;margin-top:6px">دي المعاينة الجاهزة للمشاركة. اسحب الصفحة يمين وشمال لرؤية العرض كامل — الملف نفسه بيطلع A4 كامل. «حفظ PDF» من نافذة الطباعة اختار «حفظ في الملفات».</div>
+  </div>
+  <div class="qwrap"><div class="qsheet">
+    <div class="sh-head">
+      <img class="sh-logo" src="logo.png" alt="TRUST" onerror="this.style.display='none'">
+      <div class="sh-co">
+        <b>ترست للمقاولات العمومية والتوريدات الهندس</b>
+        <span>توريد المعدات الثقيلة والأوناش</span>
+        <span class="sh-cn">محاسب / محمد سيد عبدالسلام — 01111408856 · إدارة: 01010186101</span>
+      </div>
+    </div>
+
+    <div class="sh-title">QUOTATION · عرض سعر</div>
+
+    <div class="sh-meta">
+      <div><span>رقم العرض / Quote No.</span><b class="num">${esc(q.no || '—')}</b></div>
+      <div><span>التاريخ / Date</span><b class="num">${esc(dmy(q.d))}</b></div>
+      <div><span>السيد / Client</span><b>${esc(q.client || '—')}</b></div>
+      <div><span>الجهة / Company</span><b>${esc(q.company || '—')}</b></div>
+      <div><span>للتواصل / Contact</span><b class="num">${esc(q.cphone || '—')}</b></div>
+      <div><span>صلاحية العرض / Valid for</span><b class="num">${qValid(q)} يوم</b></div>
+    </div>
+
+    ${q.subject ? `<div class="sh-subj"><b>الموضوع / Subject:</b> ${esc(q.subject)}</div>` : ''}
+    ${q.intro ? `<div class="sh-intro">${esc(q.intro)}</div>` : ''}
+
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:7%">#</th>
+        <th>البيان / Description</th>
+        <th style="width:9%">الكمية<br>Qty</th>
+        <th style="width:11%">الوحدة<br>UOM</th>
+        <th style="width:14%">سعر الوحدة<br>Unit Price</th>
+        <th style="width:15%">الإجمالي<br>Total</th>
+      </tr></thead>
+      <tbody>
+        ${(q.items || []).map((it, i) => `<tr>
+          <td class="c num">${i + 1}</td>
+          <td>${esc(it.desc || '').replace(/\n/g, '<br>')}</td>
+          <td class="c num">${money(it.qty || 0)}</td>
+          <td class="c">${esc(it.unit || '')}</td>
+          <td class="c num">${money(it.rate)}</td>
+          <td class="c num">${money((it.qty || 0) * (it.rate || 0))}</td></tr>`).join('')}
+      </tbody>
+    </table>
+
+    <div class="sh-tot">
+      <table>
+        <tr><td>الإجمالي قبل الضريبة / Subtotal</td><td class="c num">${money(sub)}</td></tr>
+        <tr><td>ضريبة القيمة المضافة ${qVatPct(q)}% / VAT</td><td class="c num">${money(tax)}</td></tr>
+        <tr class="grand"><td>الإجمالي بعد الضريبة / Grand Total</td><td class="c num">${money(grand)}</td></tr>
+      </table>
+    </div>
+
+    <div class="sh-terms">
+      <div class="sh-th">الشروط والأحكام / Terms &amp; Conditions</div>
+      ${terms.map((t, i) => `<div class="sh-t"><div class="ar">${i + 1}. ${esc(t.ar || '')}</div>${t.en ? `<div class="en">${esc(t.en)}</div>` : ''}</div>`).join('')}
+    </div>
+
+    <div class="sh-sign">
+      <div>
+        <div class="sh-lbl">التوقيع والاعتماد / Authorized Signature</div>
+        <div class="sh-line"></div>
+        <div><b>${esc(sig.name || '')}</b></div>
+        <div>Trust Contracting</div>
+      </div>
+      <div style="text-align:left;direction:ltr">
+        <div class="num">${esc(sig.phones || '')}</div>
+        <div class="num" style="color:#0d3b3a">${esc(sig.mails || '')}</div>
+      </div>
+    </div>
+
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856</div>
+  </div></div>`;
+}
+
+/* ---- xlsx v2 ---- */
+function quoteXlsx(q) {
+  const enc = new TextEncoder();
+  const terms = q.terms || qDef().terms, sig = q.sig || qDef().sig;
+  const sub = qSub(q), tax = qTax(q), grand = qGrand(q);
+  const rows = [], merges = [];
+  const W = { A: 5, B: 46, C: 9, D: 10, E: 15, F: 17 };
+  const nL = (t, cap) => String(t == null ? '' : t).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / cap)), 0);
+  const push = (cells, merge, fixedHt) => {
+    const merged = !!merge;
+    let n = 1;
+    cells.forEach((c, i) => {
+      if (c.v === '' || c.v == null) return;
+      const cap = merged ? 96 : Math.max(6, W[qCol(i)] - 2);
+      n = Math.max(n, nL(c.v, cap));
+    });
+    rows.push({ cells, ht: fixedHt || n * 15 + 3 });
+    if (merged) merges.push(`A${rows.length}:${merge === true ? 'F' : merge}${rows.length}`);
+  };
+  push([{ v: 'ترست للمقاولات العمومية والتوريدات الهندس', s: 11 }], true, 24);
+  push([{ v: 'توريد المعدات الثقيلة والأوناش', s: 12 }], true, 17);
+  push([{ v: 'محاسب / محمد سيد عبدالسلام — 01111408856   ·   إدارة: 01010186101', s: 13 }], true, 16);
+  push([]);
+  push([{ v: 'QUOTATION · عرض سعر', s: 14 }], true, 22);
+  push([{ v: 'رقم العرض', s: 15 }, { v: q.no || '—', s: 16 }, { v: 'التاريخ', s: 15 }, { v: dmy(q.d), s: 16 }, { v: '', s: 0 }, { v: '', s: 0 }]);
+  push([{ v: 'السيد', s: 15 }, { v: q.client || '—', s: 16 }, { v: 'الجهة', s: 15 }, { v: q.company || '—', s: 16 }, { v: '', s: 0 }, { v: '', s: 0 }]);
+  push([{ v: 'للتواصل', s: 15 }, { v: q.cphone || '—', s: 16 }, { v: 'صلاحية العرض', s: 15 }, { v: qValid(q) + ' يوم', s: 16 }, { v: '', s: 0 }, { v: '', s: 0 }]);
+  push([]);
+  if (q.subject) push([{ v: 'الموضوع / Subject: ' + q.subject, s: 6 }], true);
+  if (q.intro) push([{ v: q.intro, s: 0 }], true);
+  push([]);
+  push([{ v: '#', s: 2 }, { v: 'البيان / Description', s: 2 }, { v: 'الكمية', s: 2 }, { v: 'الوحدة', s: 2 }, { v: 'سعر الوحدة', s: 2 }, { v: 'الإجمالي', s: 2 }], false, 20);
+  (q.items || []).forEach((it, i) => {
+    push([{ v: i + 1, s: 9 }, { v: it.desc || '', s: 3 }, { v: it.qty || 0, s: 17 }, { v: it.unit || '', s: 9 },
+      { v: it.rate || 0, s: 4 }, { v: (it.qty || 0) * (it.rate || 0), s: 4 }]);
+  });
+  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي قبل الضريبة', s: 18 }, { v: '', s: 3 }, { v: sub, s: 4 }]);
+  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'ضريبة القيمة المضافة ' + qVatPct(q) + '%', s: 18 }, { v: '', s: 3 }, { v: tax, s: 4 }]);
+  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي بعد الضريبة', s: 19 }, { v: '', s: 3 }, { v: grand, s: 5 }]);
+  push([]);
+  push([{ v: 'الشروط والأحكام / Terms & Conditions', s: 6 }], true);
+  terms.forEach((t, i) => {
+    if (t.ar) push([{ v: (i + 1) + '. ' + t.ar, s: 8 }], true);
+    if (t.en) push([{ v: t.en, s: 10 }], true);
+  });
+  push([]);
+  push([{ v: 'التوقيع والاعتماد / Authorized Signature', s: 6 }], true);
+  push([{ v: (sig.name || '') + ' — Trust Contracting', s: 0 }], true);
+  push([{ v: sig.phones || '', s: 7 }], true);
+  push([{ v: sig.mails || '', s: 0 }], true);
+  push([]);
+  push([{ v: 'محمد سيد عبدالسلام — محاسب — 01111408856', s: 20 }], true, 20);
+
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:F${rows.length}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="5" customWidth="1"/><col min="2" max="2" width="46" customWidth="1"/><col min="3" max="3" width="9" customWidth="1"/><col min="4" max="4" width="10" customWidth="1"/><col min="5" max="5" width="15" customWidth="1"/><col min="6" max="6" width="17" customWidth="1"/></cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="8"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF0D3B3A"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D3B3A"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D3B3A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D4DD"/></left><right style="thin"><color rgb="FFC9D4DD"/></right><top style="thin"><color rgb="FFC9D4DD"/></top><bottom style="thin"><color rgb="FFC9D4DD"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="21"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="4" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="7" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Quotation" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const wbr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+
+  return zipStore([
+    { name: '[Content_Types].xml', data: enc.encode(ct) },
+    { name: '_rels/.rels', data: enc.encode(rels) },
+    { name: 'xl/workbook.xml', data: enc.encode(wb) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbr) },
+    { name: 'xl/styles.xml', data: enc.encode(styles) },
+    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) }
+  ]);
 }
 
 /* ============ sheet / forms ============ */
