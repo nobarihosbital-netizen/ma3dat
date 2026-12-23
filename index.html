@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 72;
+const BUILD = 73;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -313,6 +313,13 @@ function fixPeople(d) {
     d.drivers.push({ id: 'D07', name: 'عبداللطيف', role: 'سواق ومسؤول عن المعدات', daily: 0, otRate: 0, note: '' });
     ch = true;
   }
+  return ch;
+}
+function fixCfg(d) {
+  let ch = false;
+  if (!d.cfg || typeof d.cfg !== 'object') { d.cfg = { vat: 14, wh: 3 }; ch = true; }
+  if (d.cfg.vat == null) { d.cfg.vat = 14; ch = true; }
+  if (d.cfg.wh == null) { d.cfg.wh = 3; ch = true; }
   return ch;
 }
 function linkDrivers(d) {
@@ -348,6 +355,7 @@ function load() {
         if (linkDrivers(d)) ch = true;
         if (fixPeople(d)) ch = true;
         if (fixDriverRates(d)) ch = true;
+        if (fixCfg(d)) ch = true;
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -385,9 +393,11 @@ const eqTotal = () => {
   const ids = DB.equipment.filter(e => e.mode === 'ledger').map(e => e.id);
   return ids.reduce((a, id) => { const s = stats(id); a.w += s.w; a.d += s.d; a.dl += s.dl; a.dm += s.dm; a.x += s.x; a.net += s.net; return a; }, { w: 0, d: 0, dl: 0, dm: 0, x: 0, net: 0 });
 };
+const vatPct = () => { const v = (DB.cfg || {}).vat; return (v == null || v === '') ? 14 : +v; };
+const whPct = () => { const v = (DB.cfg || {}).wh; return (v == null || v === '') ? 3 : +v; };
 const invTotal = inv => {
-  const vat = inv.taxed ? inv.amt * 0.14 : 0;
-  const wh = inv.taxed ? inv.amt * 0.03 : 0;
+  const vat = inv.taxed ? inv.amt * vatPct() / 100 : 0;
+  const wh = inv.taxed ? inv.amt * whPct() / 100 : 0;
   const costs = (inv.costs || []).reduce((s, c) => s + c.a, 0);
   return { vat, wh, gross: inv.amt + vat - wh, costs, net: inv.amt - costs };
 };
@@ -397,7 +407,7 @@ const vatMonths = () => {
   const keys = new Set(DB.invoices.filter(i => i.taxed).map(i => mkey(i.d)));
   DB.vatBuy.forEach(v => keys.add(v.m));
   return Array.from(keys).filter(Boolean).sort().map(m => {
-    const sale = DB.invoices.filter(i => i.taxed && mkey(i.d) === m).reduce((s, i) => s + i.amt * 0.14, 0);
+    const sale = DB.invoices.filter(i => i.taxed && mkey(i.d) === m).reduce((s, i) => s + i.amt * vatPct() / 100, 0);
     const buy = (DB.vatBuy.find(v => v.m === m) || {}).buy || 0;
     return { m, sale, buy };
   }).reduce((acc, r) => { r.bal = (acc.length ? acc[acc.length - 1].bal : 0) + r.sale - r.buy; acc.push(r); return acc; }, []);
@@ -752,7 +762,9 @@ function vInv() {
   ${monthSel()}
   <div class="card">
     <div class="h"><span class="lbl">${sum.n} ${pl(sum.n, ['فاتورة', 'فاتورتين', 'فواتير', 'فاتورة'])}</span><span class="val num">${money(sum.amt)}</span></div>
-    ${taxed ? `<div class="kv"><span>الإجمالي بعد الضريبة والخصم</span><b class="num">${money(sum.gross)}</b></div>` : ''}
+    ${taxed ? `<div class="kv"><span>ض.ق.م ${vatPct()}%</span><b class="num">${money(sum.amt * vatPct() / 100)}</b></div>
+    <div class="kv"><span>خصم مقاولات ${whPct()}%</span><b class="num">−${money(sum.amt * whPct() / 100)}</b></div>
+    <div class="kv"><span>الصافي (المبلغ + الضريبة − الخصم)</span><b class="num">${money(sum.gross)}</b></div>` : ''}
     <div class="kv"><span>التكلفة</span><b class="num">${money(sum.costs)}</b></div>
     <div class="kv"><span>الصافي</span><b class="num ${sum.net < 0 ? 'neg' : ''}">${money(sum.net)}</b></div>
     <div class="kv"><span>لم تسدد</span><b class="num warn">${money(unpaid)}</b></div>
@@ -1166,6 +1178,13 @@ function vSet() {
     <div style="font-size:11.5px;color:var(--mut);margin-top:6px">ملف واحد فيه شيت لكل شاشة، بمعادلات وإجماليات تلقائية.</div>
   </div>
   <div class="card">
+    <div class="sec" style="margin-top:0">الفواتير الضريبية</div>
+    <div class="kv"><span>ضريبة القيمة المضافة</span><b class="num">${vatPct()}%</b></div>
+    <div class="kv"><span>خصم المقاولات</span><b class="num">${whPct()}%</b></div>
+    <button class="btn ghost sm" onclick="editRates()" style="margin-top:6px">تعديل النسبتين</button>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الصافي = المبلغ + الضريبة − الخصم. بتتطبق على كل الفواتير الضريبية والكشوف والتقارير.</div>
+  </div>
+  <div class="card">
     <div class="sec" style="margin-top:0">المعدات والسواقين</div>
     <button class="btn ghost sm" onclick="addEquipment()">+ معدة</button>
     <button class="btn ghost sm" onclick="addDriver()" style="margin-top:6px">+ سواق</button>
@@ -1183,6 +1202,17 @@ function accTog(k) {
   UI.acc = UI.acc || {};
   UI.acc[k] = !UI.acc[k];
   render();
+}
+
+function editRates() {
+  openSheet('نسب الفواتير الضريبية', [
+    { l: 'ضريبة القيمة المضافة %', t: 'num', v: vatPct() },
+    { l: 'خصم المقاولات %', t: 'num', v: whPct() }
+  ], v => {
+    DB.cfg = DB.cfg || {};
+    DB.cfg.vat = n2(v[0]); DB.cfg.wh = n2(v[1]);
+    toast('تم · الضريبة ' + DB.cfg.vat + '% والخصم ' + DB.cfg.wh + '%');
+  });
 }
 
 /* ============ quotations ============ */
@@ -2433,7 +2463,7 @@ function sysSheets() {
   const inv = DB.invoices.slice().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
   S.push({
     name: 'الفواتير', title: 'الفواتير', sub: 'بضريبة وبدون ضريبة',
-    cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'أمر الشراء', w: 16 }, { h: 'العميل', w: 34 }, { h: 'الرقم الضريبي', w: 17 }, { h: 'بضريبة', w: 9 }, { h: 'المبلغ', w: 15, t: 'm' }, { h: 'ض.ق.م 14%', w: 13, t: 'm' }, { h: 'خصم 3%', w: 12, t: 'm' }, { h: 'الإجمالي', w: 15, t: 'm' }, { h: 'الحالة', w: 10 }],
+    cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'أمر الشراء', w: 16 }, { h: 'العميل', w: 34 }, { h: 'الرقم الضريبي', w: 17 }, { h: 'بضريبة', w: 9 }, { h: 'المبلغ', w: 15, t: 'm' }, { h: 'ض.ق.م', w: 13, t: 'm' }, { h: 'خصم مقاولات', w: 13, t: 'm' }, { h: 'الإجمالي', w: 15, t: 'm' }, { h: 'الحالة', w: 10 }],
     rows: inv.map(i => { const t = invTotal(i); return [i.d, i.po || '', i.co || '', i.taxNo || '', i.taxed ? 'نعم' : 'لا', (+i.amt || 0), t.vat, t.wh, t.gross, i.st === 'paid' ? 'مدفوعة' : 'باقي']; }),
     sums: [5, 6, 7, 8]
   });
