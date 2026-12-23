@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 124;
+const BUILD = 125;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -876,18 +876,20 @@ function vInv() {
     <div class="kv"><span>الصافي</span><b class="num ${sum.net < 0 ? 'neg' : ''}">${money(sum.net)}</b></div>
     <div class="kv"><span>لم تسدد</span><b class="num warn">${money(unpaid)}</b></div>
   </div>
-  ${list.length ? list.map(i => { const t = invTotal(i); return `<div class="card tight" style="margin-bottom:6px;padding:2px 0">
-    <div class="row" style="border-bottom:1px dashed var(--line)" onclick="editInvoice('${i.id}')">
-      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)}${i.eq && eqById(i.eq) ? ' · ' + esc(eqById(i.eq).name) : ''}${i.taxNo ? ' · <span dir="ltr">' + esc(i.taxNo) + '</span>' : ''}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
-      <span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'خالص' : 'لم تسدد'}</span>
+  ${(() => { const f = UI.invF || 'all'; const shown = list.filter(i => f === 'all' ? true : (f === 'paid' ? i.st === 'paid' : i.st !== 'paid'));
+    const byCo = {};
+    list.filter(i => i.st !== 'paid').forEach(i => { const k = i.co || 'غير محدد'; const o = byCo[k] || (byCo[k] = { n: 0, a: 0 }); o.n++; o.a += invTotal(i).gross; });
+    return `<div class="tabs" style="margin:0 0 6px">${[['all', 'الكل'], ['paid', 'مسدد'], ['unpaid', 'لم يسدد']].map(it => `<button class="${f === it[0] ? 'on' : ''}" onclick="UI.invF='${it[0]}';render()">${it[1]}</button>`).join('')}</div>
+    <div class="card tight">
+      ${shown.map(i => { const t = invTotal(i); return `<div class="row" onclick="editInvoice('${i.id}')">
+        <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)} · ${money(t.gross)}${i.taxed ? '' : ' · بدون ضريبة'}${i.eq && eqById(i.eq) ? ' · ' + esc(eqById(i.eq).name) : ''}</span></div>
+        <span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'مسدد' : 'لم يسدد'}</span></div>`; }).join('') || '<div class="empty">مفيش فواتير بالحالة دي</div>'}
     </div>
-    <div style="padding:4px 14px">
-      <div class="kv"><span>القيمة قبل الضريبة</span><b class="num">${money(i.amt)}</b></div>
-      ${i.taxed ? `<div class="kv"><span>ضريبة ${vatPct()}%</span><b class="num">${money(t.vat)}</b></div>
-      <div class="kv"><span>خصم ${whPct()}%</span><b class="num">−${money(t.wh)}</b></div>
-      <div class="kv" style="border-top:1px solid var(--line)"><span><b>الإجمالي المستحق</b></span><b class="num">${money(t.gross)}</b></div>`
-        : `<div class="kv"><span>بدون ضريبة ولا خصم</span><b class="num">${money(i.amt)}</b></div>`}
-    </div></div>`; }).join('') : '<div class="card tight"><div class="empty">مفيش فواتير</div></div>'}
+    ${Object.keys(byCo).length ? `<div class="sec">شركات عليها فواتير لم تسدد (${Object.keys(byCo).length})</div>
+    <div class="grid g2">
+      ${Object.keys(byCo).sort((a, b) => byCo[b].a - byCo[a].a).map(k => `<div class="stat" style="cursor:pointer" onclick="location.hash='#/cust/'+encodeURIComponent(${JSON.stringify(k)})">
+        <span class="k">${esc(shortCo(k))} · ${byCo[k].n} فاتورة</span><span class="v num warn">${money(byCo[k].a)}</span></div>`).join('')}
+    </div>` : ''}`; })()}
   <button class="btn" onclick="editInvoice(null,${taxed})" style="margin-top:6px">+ فاتورة جديدة</button>
   <button class="btn ghost" onclick="invImportOpen()" style="margin-top:6px">استيراد فواتير (لصق أعمدة)</button>
   <button class="btn ghost" onclick="location.hash='#/tax'" style="margin-top:6px">تاب الضرائب — المستحق والسداد</button>
