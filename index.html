@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 53;
+const BUILD = 55;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3232,23 +3232,6 @@ function expMonthNav(m) {
     ${m ? `<button class="btn ghost sm" style="width:auto;padding:8px 10px" onclick="UI.expM='';render()">الكل</button>` : ''}
   </div>`;
 }
-function editExpenseTab(id) {
-  const r = id ? DB.ledger.find(x => x.id === id) : { eq: '', d: today(), k: 'expense', t: '', a: 0, c: 'غير ذلك', by: (peopleList()[0] || {}).id || '' };
-  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
-  openSheet(id ? 'تعديل مصروف' : 'مصروف جديد', [
-    { l: 'التاريخ', t: 'date', v: r.d },
-    { l: 'البيان', t: 'text', v: r.t },
-    { l: 'المبلغ', t: 'num', v: r.a },
-    { l: 'نوع المصروف', t: 'select', v: r.c || 'غير ذلك', o: EXP_TYPES.map(x => [x, x]) },
-    { l: 'اللي دفع', t: 'select', v: r.by || '', o: [['', 'بدون']].concat(peopleList().map(p => [p.id, p.name])) },
-    { l: 'المعدة (اختياري)', t: 'select', v: r.eq || '', o: [['', 'عام (بدون معدة)']].concat(eqs.map(e => [e.id, e.name])) }
-  ], v => {
-    if (!n2(v[2])) { toast('اكتب المبلغ'); return; }
-    const o = { id: id || uid('L'), d: v[0], t: v[1], a: v[2], k: 'expense', c: v[3], by: v[4] || '', eq: v[5] || '', who: '' };
-    if (id) Object.assign(DB.ledger.find(x => x.id === id), o); else DB.ledger.push(o);
-    toast('اتسجل المصروف');
-  }, id ? () => { DB.ledger = DB.ledger.filter(x => x.id !== id); toast('اتحذف'); } : null);
-}
 function editPersonPay(id, pid) {
   const x = id ? (DB.personPays || []).find(y => y.id === id) : { pid: pid || (peopleList()[0] || {}).id, d: today(), a: 0, t: '' };
   openSheet(id ? 'تعديل دفعة' : 'دفعة للشخص', [
@@ -3315,11 +3298,15 @@ function vExp() {
     }).join('')}
     <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editPerson(null)">+ شخص</button></div>
   </div>
-  <div class="card tight">
-    ${rows.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
-      <div class="g"><b>${esc(r.t || expType(r))}</b><span>${dmy(r.d)} · ${esc(expType(r))} · دفعها ${esc(pName(r.by))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
-      <div class="a num neg">${money(r.a)}</div></div>`).join('') || '<div class="empty">مفيش مصروفات في الفترة دي</div>'}
-  </div>
+  ${groupByDay(rows).map(g => {
+    const dayTot = g[1].reduce((a, r) => a + (+r.a || 0), 0);
+    return `<div class="sec" style="display:flex;justify-content:space-between"><span>${dmy(g[0])} · ${g[1].length} ${pl(g[1].length, ['بند', 'بندين', 'بنود', 'بند'])}</span><span class="num">${money(dayTot)}</span></div>
+    <div class="card tight">
+      ${g[1].map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
+        <div class="g"><b>${esc(r.t || expType(r))}</b><span>${esc(expType(r))} · دفعها ${esc(pName(r.by))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
+        <div class="a num neg">${money(r.a)}</div></div>`).join('')}
+    </div>`;
+  }).join('') || '<div class="empty">مفيش مصروفات في الفترة دي</div>'}
   <div style="height:8px"></div></div>` + nav('exp');
 }
 function vExpPerson(pid) {
@@ -3346,12 +3333,16 @@ function vExpPerson(pid) {
     </div>
   </div>
   <div class="sec">مصروفات دفعها من جيبه (${st.exps.length})</div>
-  <div class="card tight">
-    ${st.exps.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
-      <div class="g"><b>${esc(r.t || expType(r))}</b><span>${dmy(r.d)} · ${esc(expType(r))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
-      <div class="a num">${money(r.a)}</div></div>`).join('') || '<div class="empty">مفيش مصروفات</div>'}
-    <div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه</span><b class="num">${money(st.expTotal)}</b></div>
-  </div>
+  ${groupByDay(st.exps).map(g => {
+    const dayTot = g[1].reduce((a, r) => a + (+r.a || 0), 0);
+    return `<div class="sec" style="display:flex;justify-content:space-between"><span>${dmy(g[0])}</span><span class="num">${money(dayTot)}</span></div>
+    <div class="card tight">
+      ${g[1].map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
+        <div class="g"><b>${esc(r.t || expType(r))}</b><span>${esc(expType(r))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
+        <div class="a num">${money(r.a)}</div></div>`).join('')}
+    </div>`;
+  }).join('') || '<div class="empty">مفيش مصروفات</div>'}
+  <div class="card tight"><div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه</span><b class="num">${money(st.expTotal)}</b></div></div>
   <div class="sec">دفعات اتدفعت له (${st.pays.length})</div>
   <div class="card tight">
     ${st.pays.map(x => `<div class="row" onclick="editPersonPay('${x.id}')">
@@ -3361,15 +3352,29 @@ function vExpPerson(pid) {
   </div>
   <div style="height:8px"></div></div>` + nav('exp');
 }
+function groupByDay(rows) {
+  const map = new Map();
+  rows.forEach(r => { const k = r.d || ''; if (!map.has(k)) map.set(k, []); map.get(k).push(r); });
+  return Array.from(map.entries()).sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+}
 function expRowsTable(rows) {
-  return rows.map((r, i) => `<tr>
-    <td class="c num">${i + 1}</td>
-    <td class="c num">${dmy(r.d)}</td>
-    <td>${esc(r.t || '')}</td>
-    <td class="c">${esc(expType(r))}</td>
-    <td class="c">${esc((personById(r.by) || {}).name || '—')}</td>
-    <td class="c">${esc(r.eq && eqById(r.eq) ? eqById(r.eq).name : '—')}</td>
-    <td class="c num">${money(r.a)}</td></tr>`).join('');
+  let n = 0, out = '';
+  groupByDay(rows).forEach(g => {
+    const dayTot = g[1].reduce((a, r) => a + (+r.a || 0), 0);
+    g[1].forEach(r => {
+      n++;
+      out += `<tr>
+        <td class="c num">${n}</td>
+        <td class="c num">${dmy(r.d)}</td>
+        <td>${esc(r.t || '')}</td>
+        <td class="c">${esc(expType(r))}</td>
+        <td class="c">${esc((personById(r.by) || {}).name || '—')}</td>
+        <td class="c">${esc(r.eq && eqById(r.eq) ? eqById(r.eq).name : '—')}</td>
+        <td class="c num">${money(r.a)}</td></tr>`;
+    });
+    if (g[1].length > 1) out += `<tr><td></td><td class="c num">${dmy(g[0])}</td><td colspan="4"><b>إجمالي اليوم</b></td><td class="c num"><b>${money(dayTot)}</b></td></tr>`;
+  });
+  return out;
 }
 function expTabInner() {
   const m = UI.expM || '';
@@ -3399,8 +3404,8 @@ async function expTabXlsx() {
     const rows = expFiltered().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
     const sh = {
       name: 'المصروفات', title: 'كشف المصروفات', sub: UI.expM ? mlbl(UI.expM) : 'كل الفترات',
-      cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'البيان', w: 30 }, { h: 'النوع', w: 13 }, { h: 'دفعها', w: 20 }, { h: 'المعدة', w: 18 }, { h: 'المبلغ', w: 15, t: 'm' }],
-      rows: rows.map(r => [r.d, r.t || '', expType(r), (personById(r.by) || {}).name || '', r.eq && eqById(r.eq) ? eqById(r.eq).name : '', (+r.a || 0)]),
+      cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'البيان', w: 30 }, { h: 'النوع', w: 13 }, { h: 'دفعها', w: 20 }, { h: 'المعدة', w: 18 }, { h: 'المبلغ', w: 15, t: 'm' }, { h: 'إجمالي اليوم', w: 15, t: 'm' }],
+      rows: (() => { const dt = {}; rows.forEach(r => { dt[r.d] = (dt[r.d] || 0) + (+r.a || 0); }); return rows.map(r => [r.d, r.t || '', expType(r), (personById(r.by) || {}).name || '', r.eq && eqById(r.eq) ? eqById(r.eq).name : '', (+r.a || 0), dt[r.d]]); })(),
       sums: [5]
     };
     previewBook('كشف المصروفات', [sh], 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
@@ -3505,6 +3510,82 @@ function previewRows(title, cols, rows, nm, build) {
     <div style="font-size:11.5px;color:var(--mut);margin-top:6px">أول ${Math.min(rows.length, 60)} سطر من ${rows.length}</div>`,
     async () => { const b = await build(); await shareBookXlsx(b, nm, title); },
     async () => { const b = await build(); downloadQ(nm, new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
+}
+
+/* ---------- فورم المصروف بعدة بنود في نفس اليوم ---------- */
+let EXF = { d: '', by: '', eq: '', rows: [], editId: '' };
+function expFormOpen(date, by, eq, rows, editId) {
+  EXF = {
+    d: date || today(),
+    by: by || ((peopleList()[0] || {}).id || ''),
+    eq: eq || '',
+    rows: (rows && rows.length) ? rows.map(r => ({ t: r.t || '', a: r.a || 0, c: r.c || 'غير ذلك' })) : [{ t: '', a: 0, c: 'غير ذلك' }],
+    editId: editId || ''
+  };
+  expFormRender();
+}
+function expFormRender() {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in" style="max-height:92vh;overflow:auto">
+    <h3>${EXF.editId ? 'تعديل مصروف' : 'مصروف جديد'}</h3>
+    <div class="qbar2">
+      <div><label>التاريخ</label><input id="xf_d" type="date" value="${esc(EXF.d)}" onchange="EXF.d=this.value"></div>
+      <div><label>اللي دفع</label><select id="xf_by" onchange="EXF.by=this.value">${peopleList().map(p => `<option value="${p.id}" ${EXF.by === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+    </div>
+    <div style="margin-top:8px"><label>المعدة (اختياري)</label><select id="xf_eq" onchange="EXF.eq=this.value">
+      <option value="">عام (بدون معدة)</option>
+      ${DB.equipment.filter(e => e.mode === 'ledger').map(e => `<option value="${e.id}" ${EXF.eq === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
+    </select></div>
+    <div class="sec" style="margin:12px 0 6px">البنود (${EXF.rows.length})</div>
+    ${EXF.rows.map((r, i) => `<div style="border:1px solid var(--line);border-radius:12px;padding:9px;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <b style="font-size:12.5px;flex:1">بند ${i + 1}</b>
+        ${EXF.rows.length > 1 ? `<button class="btn ghost sm" style="width:auto;padding:5px 12px" onclick="expFormDel(${i})">حذف البند</button>` : ''}
+      </div>
+      <label>البيان</label><input id="xf_t_${i}" value="${esc(r.t || '')}" oninput="EXF.rows[${i}].t=this.value">
+      <div class="qbar2" style="margin-top:6px">
+        <div><label>المبلغ</label><input id="xf_a_${i}" type="text" inputmode="decimal" value="${r.a || ''}" oninput="EXF.rows[${i}].a=this.value;expFormCalc()"></div>
+        <div><label>النوع</label><select id="xf_c_${i}" onchange="EXF.rows[${i}].c=this.value">${EXP_TYPES.map(t => `<option ${r.c === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      </div></div>`).join('')}
+    <div style="font-weight:800;text-align:left;margin:2px 0 10px" id="xf_tot">إجمالي اليوم: ${money(EXF.rows.reduce((s, r) => s + n2(r.a), 0))}</div>
+    <button class="btn ghost" onclick="expFormAdd()">+ بند تاني</button>
+    <div class="inline" style="margin-top:10px">
+      <button class="btn" onclick="expFormSave()">حفظ</button>
+      <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+    </div>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
+  document.body.appendChild(el);
+}
+function expFormCalc() {
+  const t = document.getElementById('xf_tot');
+  if (t) t.textContent = 'إجمالي اليوم: ' + money(EXF.rows.reduce((s, r) => s + n2(r.a), 0));
+}
+function expFormAdd() { EXF.rows.push({ t: '', a: 0, c: 'غير ذلك' }); expFormRender(); }
+function expFormDel(i) { if (EXF.rows.length < 2) return; EXF.rows.splice(i, 1); expFormRender(); }
+function expFormSave() {
+  const items = EXF.rows.filter(r => String(r.t || '').trim() || n2(r.a) > 0);
+  if (!items.length) { toast('اكتب بند واحد على الأقل'); return; }
+  let n = 0;
+  items.forEach((r, i) => {
+    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.eq || '', who: '' };
+    if (i === 0 && EXF.editId) { Object.assign(DB.ledger.find(x => x.id === EXF.editId), o); }
+    else { DB.ledger.push(Object.assign({ id: uid('L') }, o)); }
+    n++;
+  });
+  save(); rerender();
+  toast('اتحفظ ' + n + ' بند');
+}
+function editExpenseTab(id) {
+  if (id) {
+    const r = DB.ledger.find(x => x.id === id);
+    if (!r) return;
+    expFormOpen(r.d, r.by, r.eq, [{ t: r.t, a: r.a, c: expType(r) }], id);
+  } else {
+    expFormOpen(today(), UI.expBy || '', '', null, '');
+  }
 }
 
 /* ============ sheet / forms ============ */
