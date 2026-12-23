@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 87;
+const BUILD = 88;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4274,6 +4274,7 @@ function vTax() {
   <div class="inline" style="margin-bottom:6px">
     <button class="btn ghost sm" onclick="editTaxOpen()">${DB.taxOpen ? 'تعديل الأرصدة الافتتاحية' : 'أرصدة افتتاحية'}</button>
     <button class="btn ghost sm" onclick="addTaxMonth()">+ شهر</button>
+    <button class="btn ghost sm" onclick="taxImportOpen()">استيراد شهور</button>
   </div>
   <div class="card tight">
     ${rows.slice().reverse().map(x => `<div class="row" onclick="editTaxMonth('${x.m}')">
@@ -4656,6 +4657,82 @@ function quickDelAll(drvId) {
   save();
   toast('اتمسح ' + n + ' سطر من شهر ' + mlbl(m));
   rerender();
+}
+
+/* ---------- استيراد شهور ضريبية ---------- */
+function taxImportOpen() {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in" style="max-height:90vh;overflow:auto">
+    <h3>استيراد شهور ضريبية</h3>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-bottom:8px">
+      الصق الشهور سطر لكل شهر بالترتيب:<br>
+      <b>الشهر | ق.م.م (١) | المدخلات (٢) | المستحقة | الرصيد السابق | النتيجة | المسدد (اختياري)</b><br>
+      مثال: <span dir="ltr">2026-11 | 420000 | 0 | 420000 | 140375.9 | -136175.9 | 0</span><br>
+      أو الصق JSON: <span dir="ltr">[{"m":"2026-11","out":420000,"inp":0,"due":420000,"prev":140375.9,"res":-136175.9,"paid":0}]</span>
+    </div>
+    <textarea id="taximp" style="width:100%;min-height:150px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px" placeholder="2026-11 | 420000 | 0 | 420000 | 140375.9 | -136175.9 | 0"></textarea>
+    <div id="taximp_prev" style="margin-top:8px;font-size:12px"></div>
+    <div class="inline" style="margin-top:10px">
+      <button class="btn" onclick="taxImportPreview()">معاينة</button>
+      <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+    </div>
+    <button class="btn danger" id="taximp_go" style="margin-top:8px;display:none" onclick="taxImportDo()">تأكيد الاستيراد</button>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
+  document.body.appendChild(el);
+}
+function taxImportParse(txt) {
+  const s = String(txt || '').trim();
+  if (!s) return [];
+  if (s[0] === '[' || s[0] === '{') {
+    const arr = JSON.parse(s[0] === '{' ? '[' + s + ']' : s);
+    return arr.map(o => ({
+      m: String(o.m || o.month || o['الشهر'] || '').trim(),
+      out: n2(o.out != null ? o.out : (o.vat != null ? o.vat : o['ق.م.م'])),
+      inp: n2(o.inp != null ? o.inp : (o.input != null ? o.input : o['المدخلات'])),
+      due: n2(o.due != null ? o.due : o['المستحقة']),
+      prev: n2(o.prev != null ? o.prev : o['الرصيد السابق']),
+      res: n2(o.res != null ? o.res : (o.result != null ? o.result : o['النتيجة'])),
+      paid: n2(o.paid != null ? o.paid : o['المسدد'])
+    })).filter(o => /^\d{4}-\d{1,2}$/.test(o.m));
+  }
+  return s.split(/\n+/).map(line => {
+    const p = line.split(/[|\t,;]+/).map(x => x.trim()).filter(x => x !== '');
+    if (p.length < 2) return null;
+    const m = String(p[0]).replace(/\//g, '-').match(/^(\d{4})-(\d{1,2})$/);
+    if (!m) return null;
+    return { m: m[1] + '-' + pad2(+m[2]), out: n2(p[1]), inp: n2(p[2]), due: n2(p[3]), prev: n2(p[4]), res: n2(p[5]), paid: n2(p[6]) };
+  }).filter(Boolean);
+}
+function taxImportPreview() {
+  const rows = taxImportParse((document.getElementById('taximp') || {}).value);
+  const box = document.getElementById('taximp_prev');
+  const go = document.getElementById('taximp_go');
+  if (!rows.length) { box.innerHTML = '<b style="color:#b3261e">مفيش سطور مفهومة — راجع الصيغة.</b>'; go.style.display = 'none'; return; }
+  window.__taxImp = rows;
+  box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">${rows.length} شهر هيتضاف:</div>` +
+    rows.map(r => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed #dde5ef;padding:3px 0"><span>${mlbl(r.m)}</span><b class="num">${money(r.due)} · سابق ${money(r.prev)} · نتيجة ${money(r.res)}</b></div>`).join('');
+  go.style.display = '';
+}
+function taxImportDo() {
+  const rows = window.__taxImp || [];
+  if (!rows.length) return;
+  if (!window.confirm('هيتضاف/يتعدل ' + rows.length + ' شهر في تاب الضرائب. متأكد؟')) return;
+  DB.taxMonths = DB.taxMonths || [];
+  let n = 0;
+  rows.forEach(r => {
+    const rec = taxMonthRec(r.m);
+    rec.off = { out: r.out, inp: r.inp, due: r.due, prev: r.prev, res: r.res };
+    if (r.paid > 0 && !(rec.pays || []).length) {
+      const last = new Date(+r.m.slice(0, 4), +r.m.slice(5, 7), 0);
+      rec.pays = [{ id: uid('TX'), d: last.getFullYear() + '-' + pad2(last.getMonth() + 1) + '-' + pad2(last.getDate()), a: r.paid, t: 'سداد مستورد' }];
+    }
+    n++;
+  });
+  save(); closeSheet(); toast('اتضاف ' + n + ' شهر');
+  location.hash = '#/tax'; render();
 }
 
 /* ============ sheet / forms ============ */
