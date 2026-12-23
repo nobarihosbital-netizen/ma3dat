@@ -285,7 +285,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 66;
+const BUILD = 67;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -670,26 +670,57 @@ function vEq(id) {
       <button class="btn ghost sm" onclick="eqDrvXlsx('${id}')">إكسل</button>
     </div>
   </div>`; })()}
-  ${!secOn('drv') ? '' : (() => { const dl = dlOf(id).filter(l => !UI.eqDrv || l.drv === UI.eqDrv); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
+  ${!secOn('drv') ? '' : (() => {
+    const dl = dlOf(id).filter(l => !UI.eqDrv || l.drv === UI.eqDrv);
+    if (!dl.length) return '';
+    const by = {};
+    dl.forEach(l => {
+      const k = l.drv || '';
+      const o = by[k] || (by[k] = { id: k, name: (DB.drivers.find(x => x.id === k) || {}).name || 'بدون سواق', days: 0, hrs: 0, ot: 0, tot: 0, ls: [] });
+      o.days++; o.hrs += (hrsBetween(l.from, l.to) || 0); o.ot += (+l.ot || 0);
+      o.tot += (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0); o.ls.push(l);
+    });
+    const list = Object.keys(by).map(k => by[k]).sort((a, b) => b.tot - a.tot);
+    return `<div class="sec">أيام السواقين على المعدة (${dl.length} يوم · ${list.length} ${pl(list.length, ['سواق', 'سواقين', 'سواقين', 'سواق'])} — اضغط على الاسم تفتح التفاصيل)</div>
   <div class="card tight">
-    ${dl.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => {
-      const nm = (DB.drivers.find(x => x.id === l.drv) || {}).name || '';
-      return `<div class="row" onclick="editDLine('${l.id}')">
-        <div class="g"><b>${esc(nm)}</b><span>${dmy(l.d)}${l.from && l.to ? ' · ' + l.from + ' – ' + l.to : ''}${(+l.ot || 0) ? ' · ' + money(l.ot) + ' س إضافي' : ''}</span></div>
-        <div class="a num">${money((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</div></div>`;
+    ${list.map(o => {
+      const key = 'eqdrv:' + id + ':' + o.id, on = !!(UI.acc && UI.acc[key]);
+      return `<div class="row" onclick="accTog('${key}')">
+        <div class="g"><b>${esc(o.name)} ${on ? '▴' : '▾'}</b><span>${o.days} ${pl(o.days, ['يوم', 'يومين', 'أيام', 'يوم'])} · ${money(o.hrs)} ساعة${o.ot ? ' · إضافي ' + money(o.ot) : ''}</span></div>
+        <div class="a num">${money(o.tot)}</div></div>
+      ${on ? o.ls.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => `<div class="row" style="background:#f5f8fc" onclick="editDLine('${l.id}')">
+        <div class="g" style="padding-right:14px"><b style="font-weight:600">${dmy(l.d)}</b><span>${(l.from && l.to) ? (l.from + ' – ' + l.to) : (l.off || l.dtag === 'o' ? 'بدون شغل' : 'يوم كامل')}${(+l.ot || 0) ? ' · ' + money(l.ot) + ' س إضافي' : ''}</span></div>
+        <div class="a num">${money((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</div></div>`).join('') : ''}`;
     }).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي مرتبات الأيام</span><b class="num">${money(s.dl)}</b></div>
-  </div>` : ''; })()}
+  </div>`;
+  })()}
   <div class="tabs">
     ${[['all', 'الكل'], ['work', 'أعمال'], ['driver', 'سائق'], ['expense', 'مصروفات']].map(it =>
       `<button class="${UI.eqFilter === it[0] ? 'on' : ''}" onclick="UI.eqFilter='${it[0]}';render()">${it[1]}</button>`).join('')}
   </div>
   <div class="card tight">
-    ${rows.length ? rows.map(r => `<div class="row" onclick="${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">
-      <div style="width:4px;height:30px;border-radius:3px;background:${KIND[r.k][1]}"></div>
-      <div class="g"><b>${esc(r.k === 'work' ? (r.who || 'بدون عميل') : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
-        <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}</span></div>
-      <div class="a num ${r.k === 'expense' ? 'neg' : ''}">${money(r.a)}</div></div>`).join('')
+    ${rows.length ? (() => {
+      const by = {};
+      rows.forEach(r => {
+        const k = mkey(r.d) || '—';
+        const o = by[k] || (by[k] = { k: k, n: 0, sum: 0, inn: 0, out: 0, rs: [] });
+        o.n++; o.sum += (+r.a || 0);
+        if (r.k === 'expense') o.out += (+r.a || 0); else o.inn += (+r.a || 0);
+        o.rs.push(r);
+      });
+      return Object.keys(by).sort((a, b) => b.localeCompare(a)).map(k => {
+        const o = by[k], key = 'eqmv:' + id + ':' + k, on = !!(UI.acc && UI.acc[key]);
+        return `<div class="row" onclick="accTog('${key}')">
+          <div class="g"><b>${mlbl(k)} ${on ? '▴' : '▾'}</b><span>${o.n} ${pl(o.n, ['حركة', 'حركتين', 'حركات', 'حركة'])} · داخل ${money(o.inn)} · خارج ${money(o.out)}</span></div>
+          <div class="a num">${money(o.inn - o.out)}</div></div>
+        ${on ? o.rs.map(r => `<div class="row" style="background:#f5f8fc" onclick="${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">
+          <div style="width:4px;height:26px;border-radius:3px;background:${KIND[r.k][1]}"></div>
+          <div class="g"><b style="font-weight:600">${esc(r.k === 'work' ? (r.who || 'بدون عميل') : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
+            <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}</span></div>
+          <div class="a num ${r.k === 'expense' ? 'neg' : ''}">${money(r.a)}</div></div>`).join('') : ''}`;
+      }).join('');
+    })()
       : '<div class="empty">مفيش حركات في الفترة دي</div>'}
   </div>
   <div class="inline" style="margin-top:6px">
@@ -1142,6 +1173,12 @@ function vSet() {
   <div style="font-size:11.5px;color:var(--mut);text-align:center;margin-top:10px">
     ${DB.ledger.length} حركة · ${DB.invoices.length} فاتورة · ${DB.driverLines.length} سطر سواقين · ${DB.rentals.reduce((s, r) => s + r.days.length, 0)} يوم إيجار
   </div></div>` + nav('more');
+}
+
+function accTog(k) {
+  UI.acc = UI.acc || {};
+  UI.acc[k] = !UI.acc[k];
+  render();
 }
 
 /* ============ quotations ============ */
