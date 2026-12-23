@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 45;
+const BUILD = 46;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -341,7 +341,7 @@ const vatMonths = () => {
   }).reduce((acc, r) => { r.bal = (acc.length ? acc[acc.length - 1].bal : 0) + r.sale - r.buy; acc.push(r); return acc; }, []);
 };
 const drvDue = id => DB.driverLines.filter(l => l.drv === id)
-  .reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
+  .reduce((s, l) => s + ((l.k === 'pay' || l.k === 'adv') ? 0 : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)), 0);
 const drvPaid = id => DB.driverLines.filter(l => l.drv === id && l.k === 'pay').reduce((s, l) => s + (+l.daily || 0), 0);
 const drvAdv = id => DB.driverLines.filter(l => l.drv === id && l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
 const drvNet = id => drvDue(id) - drvPaid(id) - drvAdv(id);
@@ -720,7 +720,7 @@ function vDrvOne(id) {
     .sort((a, b) => (b.d || '').localeCompare(a.d || ''));
   const all = DB.driverLines.filter(l => l.drv === id && inMonth(l.d));
   const days = all.filter(l => l.k === 'day');
-  const due = all.reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
+  const due = all.reduce((s, l) => s + ((l.k === 'pay' || l.k === 'adv') ? 0 : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)), 0);
   const paid = all.filter(l => l.k === 'pay').reduce((s, l) => s + (+l.daily || 0), 0);
   const adv = all.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
   const hrs = days.reduce((s, l) => s + (+l.ot || 0), 0);
