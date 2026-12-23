@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 88;
+const BUILD = 89;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -365,6 +365,7 @@ function load() {
         if (fixCfg(d)) ch = true;
         if (fixTax(d)) ch = true;
         if (fixPurch(d)) ch = true;
+        if (fixEqOpen(d)) ch = true;
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -389,14 +390,16 @@ function toast(msg) {
 const eqById = id => DB.equipment.find(e => e.id === id);
 const ledgerOf = id => DB.ledger.filter(r => r.eq === id);
 const dlOf = id => DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k));
+const eqOpenOf = id => (DB.eqOpen || []).find(o => o.eq === id) || null;
 const stats = id => {
   const rows = ledgerOf(id);
-  const w = rows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
+  const op = eqOpenOf(id);
+  const w = rows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0) + (op ? (+op.w || 0) : 0);
   const dm = rows.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
-  const dl = dlOf(id).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0);
+  const dl = dlOf(id).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + (op ? (+op.d || 0) : 0);
   const d = dl + dm;
-  const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0);
-  return { w, d, dl, dm, x, net: w - d - x };
+  const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0) + (op ? (+op.x || 0) : 0);
+  return { w, d, dl, dm, x, net: w - d - x, op: op };
 };
 const eqTotal = () => {
   const ids = DB.equipment.filter(e => e.mode === 'ledger').map(e => e.id);
@@ -718,6 +721,11 @@ function vEq(id) {
     <div class="kv" style="padding:10px 14px"><span>إجمالي مرتبات الأيام</span><b class="num">${money(s.dl)}</b></div>
   </div>`;
   })()}
+  ${eqOpenRow(id)}
+  <div class="inline" style="margin-bottom:8px">
+    <button class="btn ghost sm" onclick="editEqOpen('${id}')">${eqOpenOf(id) ? 'تعديل الرصيد الافتتاحي' : 'رصيد افتتاحي'}</button>
+    <button class="btn ghost sm" onclick="eqOpenImport()">استيراد أرصدة افتتاحية</button>
+  </div>
   <div class="tabs">
     ${[['all', 'الكل'], ['work', 'أعمال'], ['driver', 'سائق'], ['expense', 'مصروفات']].map(it =>
       `<button class="${UI.eqFilter === it[0] ? 'on' : ''}" onclick="UI.eqFilter='${it[0]}';render()">${it[1]}</button>`).join('')}
@@ -1259,6 +1267,12 @@ function rowDel(kind, id) {
     else if (kind === 'purch') DB.purchases = (DB.purchases || []).filter(x => x.id !== id);
     save(); toast('اتحذف'); rerender();
   } catch (e) { toast('مشكلة في الحذف'); }
+}
+
+function fixEqOpen(d) {
+  let ch = false;
+  if (!Array.isArray(d.eqOpen)) { d.eqOpen = []; ch = true; }
+  return ch;
 }
 
 /* ============ quotations ============ */
@@ -4733,6 +4747,83 @@ function taxImportDo() {
   });
   save(); closeSheet(); toast('اتضاف ' + n + ' شهر');
   location.hash = '#/tax'; render();
+}
+
+/* ---------- أرصدة افتتاحية للمعدات ---------- */
+function editEqOpen(id) {
+  const e = eqById(id); if (!e) return;
+  const o = eqOpenOf(id) || { until: '', w: 0, d: 0, x: 0 };
+  openSheet('رصيد افتتاحي — ' + e.name, [
+    { l: 'حتى تاريخ', t: 'date', v: o.until || (mkey(today()) + '-01') },
+    { l: 'إجمالي الأعمال', t: 'num', v: o.w || 0 },
+    { l: 'إجمالي مستحقات السواقين', t: 'num', v: o.d || 0 },
+    { l: 'إجمالي المصروفات', t: 'num', v: o.x || 0 }
+  ], v => {
+    DB.eqOpen = DB.eqOpen || [];
+    const rec = DB.eqOpen.find(x => x.eq === id);
+    const o2 = { eq: id, until: v[0], w: n2(v[1]), d: n2(v[2]), x: n2(v[3]) };
+    if (rec) Object.assign(rec, o2); else DB.eqOpen.push(o2);
+    toast('اتحفظ الرصيد الافتتاحي · صافي ' + money(o2.w - o2.d - o2.x));
+  }, eqOpenOf(id) ? () => { DB.eqOpen = (DB.eqOpen || []).filter(x => x.eq !== id); toast('اتشال الرصيد الافتتاحي'); } : null);
+}
+function eqOpenRow(id) {
+  const o = eqOpenOf(id); if (!o) return '';
+  return `<div class="card tight" style="margin-bottom:8px"><div class="row" onclick="editEqOpen('${id}')">
+    <div class="g"><b>أرصدة افتتاحية حتى ${dmy(o.until)}</b><span>أعمال ${money(o.w)} · سواقين ${money(o.d)} · مصروفات ${money(o.x)}</span></div>
+    <div class="a num">${money((+o.w || 0) - (+o.d || 0) - (+o.x || 0))}<small>الصافي</small></div></div></div>`;
+}
+function eqOpenImport() {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in" style="max-height:90vh;overflow:auto">
+    <h3>استيراد أرصدة افتتاحية</h3>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-bottom:8px">
+      سطر لكل معدة:<br><b>اسم المعدة | حتى تاريخ | الأعمال | السواقين | المصروفات</b><br>
+      مثال: <span dir="ltr">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280</span>
+    </div>
+    <textarea id="eqoimp" style="width:100%;min-height:120px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280</textarea>
+    <div id="eqoimp_prev" style="margin-top:8px;font-size:12px"></div>
+    <div class="inline" style="margin-top:10px">
+      <button class="btn" onclick="eqOpenImportPreview()">معاينة</button>
+      <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+    </div>
+    <button class="btn danger" id="eqoimp_go" style="margin-top:8px;display:none" onclick="eqOpenImportDo()">تأكيد الاستيراد</button>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
+  document.body.appendChild(el);
+}
+function eqOpenImportPreview() {
+  const txt = (document.getElementById('eqoimp') || {}).value || '';
+  const rows = txt.split(/\n+/).map(line => {
+    const p = line.split('|').map(x => x.trim()).filter((x, i) => i < 5 && x !== '');
+    if (p.length < 5) return null;
+    const nm = p[0];
+    const eq = DB.equipment.find(e => String(e.name).trim() === nm) || DB.equipment.find(e => String(e.name).indexOf(nm) >= 0 || nm.indexOf(String(e.name)) >= 0);
+    return { name: nm, eq: eq ? eq.id : '', until: p[1], w: n2(p[2]), d: n2(p[3]), x: n2(p[4]) };
+  }).filter(Boolean);
+  const box = document.getElementById('eqoimp_prev');
+  const go = document.getElementById('eqoimp_go');
+  if (!rows.length) { box.innerHTML = '<b style="color:#b3261e">مفيش سطور مفهومة — كل سطر لازم ٥ خانات مفصولة بـ |</b>'; go.style.display = 'none'; return; }
+  window.__eqOpenImp = rows;
+  box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">${rows.length} سطر:</div>` + rows.map(r => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed #dde5ef;padding:3px 0">
+    <span>${esc(r.name)}${r.eq ? '' : ' <b style="color:#b3261e">(مش موجودة في المعدات)</b>'}</span>
+    <b class="num">${dmy(r.until)} · صافي ${money(r.w - r.d - r.x)}</b></div>`).join('');
+  go.style.display = '';
+}
+function eqOpenImportDo() {
+  const rows = window.__eqOpenImp || [];
+  const ok = rows.filter(r => r.eq);
+  if (!ok.length) return toast('مفيش معدات مطابقة');
+  if (!window.confirm('هيتحفظ رصيد افتتاحي لـ ' + ok.length + ' معدة. متأكد؟')) return;
+  DB.eqOpen = DB.eqOpen || [];
+  ok.forEach(r => {
+    const rec = DB.eqOpen.find(x => x.eq === r.eq);
+    const o = { eq: r.eq, until: r.until, w: r.w, d: r.d, x: r.x };
+    if (rec) Object.assign(rec, o); else DB.eqOpen.push(o);
+  });
+  save(); closeSheet(); toast('اتحفظ لـ ' + ok.length + ' معدة');
+  rerender();
 }
 
 /* ============ sheet / forms ============ */
