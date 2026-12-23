@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 89;
+const BUILD = 90;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -366,6 +366,7 @@ function load() {
         if (fixTax(d)) ch = true;
         if (fixPurch(d)) ch = true;
         if (fixEqOpen(d)) ch = true;
+        if (!Array.isArray(d.compOpen)) { d.compOpen = []; ch = true; }
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -391,6 +392,18 @@ const eqById = id => DB.equipment.find(e => e.id === id);
 const ledgerOf = id => DB.ledger.filter(r => r.eq === id);
 const dlOf = id => DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k));
 const eqOpenOf = id => (DB.eqOpen || []).find(o => o.eq === id) || null;
+/* أرصدة افتتاحية للشركات: مستحق فقط — مش إيراد */
+const compOpenOf = nm => (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(nm || '').trim());
+const compOpenSum = () => (DB.compOpen || []).reduce((s, o) => s + (+o.a || 0), 0);
+const compOpenExtra = () => (DB.compOpen || []).filter(o => o.inWorks === false).reduce((s, o) => s + (+o.a || 0), 0);
+/* الشركاء: الصافي بيتقسم على اتنين — النسب من الإعدادات */
+const PARTNERS = () => {
+  const c = DB.cfg || {};
+  const p1 = (c.ps1 == null || c.ps1 === '') ? 50 : +c.ps1;
+  const p2 = (c.ps2 == null || c.ps2 === '') ? (100 - p1) : +c.ps2;
+  return [{ n: c.pn1 || 'عيد عبدالسلام', p: p1 }, { n: c.pn2 || 'ياسر عبدالسلام', p: p2 }];
+};
+const pshare = net => PARTNERS().map(x => ({ n: x.n, p: x.p, a: (net || 0) * x.p / 100 }));
 const stats = id => {
   const rows = ledgerOf(id);
   const op = eqOpenOf(id);
@@ -494,6 +507,7 @@ const custRows = () => {
     o.billed += r.a; o.n++; map.set(k, o);
   });
   DB.collections.forEach(c => { const o = map.get(c.cust) || { name: c.cust, billed: 0, collected: 0, n: 0 }; o.collected += c.a; map.set(c.cust, o); });
+  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; o.billed += (+op.a || 0); map.set(k, o); });
   return Array.from(map.values()).sort((a, b) => (b.billed - b.collected) - (a.billed - a.collected));
 };
 const monthsList = () => {
@@ -576,6 +590,7 @@ function vWelcome() {
 function vHome() {
   if (isEmpty()) return vWelcome();
   const t = eqTotal();
+  const cx = compOpenExtra(); const tW = t.w + cx; const tNet = t.net + cx;
   const unpaid = DB.invoices.filter(i => i.st === 'unpaid');
   const unpaidSum = unpaid.reduce((s, i) => s + invTotal(i).gross, 0);
   const drvRem = DB.drivers.reduce((s, d) => s + Math.max(0, drvDue(d.id) - drvPaid(d.id)), 0);
@@ -585,13 +600,14 @@ function vHome() {
   return hdr(APP_NAME, APP_SUB, null, true) + `<div class="wrap">
   ${memOnly ? '<div class="warnbar">وضع مؤقت: التطبيق مش قادر يحفظ على الجهاز هنا. التعديلات هتضيع لما تقفل الصفحة. افتحه من لينك (مش ملف) عشان الحفظ يشتغل.</div>' : ''}
   <div class="card">
-    <div class="h"><span class="lbl">صافي المعدات</span><span class="val num ${t.net < 0 ? 'neg' : ''}">${money(t.net)}</span></div>
+    <div class="h"><span class="lbl">صافي المعدات</span><span class="val num ${tNet < 0 ? 'neg' : ''}">${money(tNet)}</span></div>
     <div class="grid g3">
-      <div class="stat"><span class="k">الأعمال</span><span class="v num">${money(t.w)}</span></div>
+      <div class="stat"><span class="k">الأعمال</span><span class="v num">${money(tW)}</span></div>
       <div class="stat"><span class="k">السواقين</span><span class="v num">${money(t.d)}</span></div>
       <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(t.x)}</span></div>
     </div>
-    <div class="kv" style="margin-top:8px"><span>نصيب كل شريك (النص)</span><b class="num">${money(t.net / 2)}</b></div>
+    ${cx ? `<div class="kv" style="margin-top:8px"><span>منه رصيد افتتاحي على الشركات (مش جوه الأعمال الافتتاحية)</span><b class="num">${money(cx)}</b></div>` : ''}
+    ${pshare(tNet).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
   </div>
   <div class="sec">المعدات</div>
   <div class="card tight">
@@ -622,7 +638,7 @@ function vEqList() {
     <a class="nm" href="#/eq/${e.id}" style="text-decoration:none;color:inherit;flex:1">
       <b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span></a>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-      <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · نصف ${money(s.net * (e.share || 50) / 100)}</small></div>
+      <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · ${pshare(s.net).map(x => esc(x.n.split(' ')[0]) + ' ' + money(x.a)).join(' · ')}</small></div>
       <span style="display:flex;gap:6px">
         <button class="btn ghost sm" onclick="event.preventDefault();editEquipment('${e.id}')">تعديل الاسم</button>
         <button class="btn danger sm" onclick="event.preventDefault();delEquipment('${e.id}')">حذف</button>
@@ -667,7 +683,8 @@ function vEq(id) {
     <div class="grid g3" style="margin-top:8px">
       <div class="stat"><span class="k">السائق</span><span class="v num">${money(s.d)}</span></div>
       <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(s.x)}</span></div>
-      <div class="stat"><span class="k">نصيب الشريك</span><span class="v num">${money(s.net * (e.share || 50) / 100)}</span></div>
+      <div class="stat"><span class="k">نصيب ${esc(PARTNERS()[0].n.split(' ')[0])} (${PARTNERS()[0].p}%)</span><span class="v num">${money(pshare(s.net)[0].a)}</span></div>
+      <div class="stat"><span class="k">نصيب ${esc(PARTNERS()[1].n.split(' ')[0])} (${PARTNERS()[1].p}%)</span><span class="v num">${money(pshare(s.net)[1].a)}</span></div>
     </div>
     <div style="font-size:11.5px;color:var(--mut);margin-top:8px">السائق: أيام مسجلة ${money(s.dl)}${s.dm ? ' · حركات يدوية ' + money(s.dm) : ''} — السلف مش بتتخصم من المعدة</div>
     ${expByType(id).length ? `<div style="font-size:11.5px;color:var(--mut);margin-top:4px">${expByType(id).map(b => esc(b[0]) + ' ' + money(b[1])).join(' · ')}</div>` : ''}
@@ -684,6 +701,14 @@ function vEq(id) {
       <div class="a num ${c.remaining > 0 ? 'warn' : 'pos'}">${money(c.remaining)}</div></a>`).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المتبقي على الشركات</span><b class="num warn">${money(cs.reduce((a, c) => a + c.remaining, 0))}</b></div>
   </div>` : ''; })()}
+  ${(() => { const rows = (DB.compOpen || []).filter(o => (+o.a || 0) > 0); if (!rows.length) return '';
+    return `<div class="sec">أرصدة افتتاحية على الشركات</div>
+  <div class="card tight">
+    ${rows.map(o => `<a class="row" href="#/cust/${encodeURIComponent(o.name)}">
+      <div class="g"><b>${esc(o.name)}</b><span>مستحق افتتاحي حتى ${dmy(o.until)} · المتبقي على الشركة ${money(custMoves(o.name).remaining)}</span></div>
+      <div class="a num warn">${money(o.a)}</div></a>`).join('')}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق الافتتاحي على الشركات</span><b class="num warn">${money(compOpenSum())}</b></div>
+  </div>`; })()}
   ${!secOn('drv') ? '' : (() => { const rows = eqDrvRows(id, UI.month || ''); const tot = rows.reduce((a, r) => a + r.total, 0);
     return `<div class="sec">كشف سواقين${UI.month ? ' — ' + mlbl(UI.month) : ' — كل الشهور'} (${rows.length})</div>
   <div class="card tight">
@@ -758,6 +783,18 @@ function vEq(id) {
     <button class="btn" onclick="editLedger(null,'${id}')">+ حركة جديدة</button>
     <button class="btn ghost" onclick="editExpense(null,'${id}')">+ مصروف</button>
   </div>
+  ${(() => { const invs = DB.invoices.filter(i => i.eq === id).slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+    return `<div class="sec">فواتير (مستندات) — ${invs.length}</div>
+  <div class="card tight">
+    <div style="padding:9px 14px;font-size:11.5px;color:#5a6b80;line-height:1.7;background:#f7f9fc;border-bottom:1px solid var(--line)">مستند مسجل على المعدة بس — مش بيضيف إيراد ولا مصروف، ومش بيأثر على الأعمال ولا على الرصيد الافتتاحي. الحساب بيتحرك بالحركات اللي بتتسجل لوحدها.</div>
+    ${invs.length ? invs.map(i => `<div class="row" onclick="editInvoice('${i.id}')">
+      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)} · ${i.taxed ? 'بضريبة' : 'بدون ضريبة'}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
+      <div style="text-align:left"><div class="a num" style="color:#5a6b80">${money(i.amt)}</div><span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'خالص' : 'لم تسدد'}</span></div></div>`).join('') : '<div class="empty">مفيش فواتير على المعدة دي</div>'}
+    <div class="inline" style="padding:10px 12px">
+      <button class="btn ghost sm" onclick="editInvoice(null,true,'${id}')">+ فاتورة بضريبة</button>
+      <button class="btn ghost sm" onclick="editInvoice(null,false,'${id}')">+ فاتورة بدون ضريبة</button>
+    </div>
+  </div>`; })()}
   <div style="height:8px"></div>
   </div>` + nav('eq');
 }
@@ -788,7 +825,7 @@ function vInv() {
   </div>
   <div class="card tight">
     ${list.length ? list.map(i => `<div class="row" onclick="editInvoice('${i.id}')">
-      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
+      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)}${i.eq && eqById(i.eq) ? ' · ' + esc(eqById(i.eq).name) : ''}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
       <div style="text-align:left">
         <div class="a num">${money(i.amt)}</div>
         <span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'خالص' : 'لم تسدد'}</span>
@@ -816,11 +853,22 @@ function vCust() {
     <div class="h"><span class="lbl">إجمالي المحتسب</span><span class="val num">${money(tot.b)}</span></div>
     <div class="kv"><span>المحصل</span><b class="num pos">${money(tot.c)}</b></div>
     <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.b - tot.c)}</b></div>
+    ${compOpenSum() ? `<div class="kv"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(compOpenSum())}</b></div>` : ''}
   </div>
   <div class="card tight">
   ${rows.map(r => `<a class="row" href="#/cust/${encodeURIComponent(r.name)}">
     <div class="g"><b>${esc(r.name)}</b><span>${r.n} ${pl(r.n, ['شغلانة', 'شغلانتين', 'شغلانات', 'شغلانة'])} · محصل ${money(r.collected)}</span></div>
     <div class="a num ${r.billed - r.collected > 0 ? 'warn' : 'pos'}">${money(r.billed - r.collected)}</div></a>`).join('')}
+  </div>
+  <div class="sec">أرصدة افتتاحية للشركات</div>
+  <div class="card tight">
+    ${(DB.compOpen || []).length ? (DB.compOpen || []).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || ''))).map(o => {
+      const paidOpen = custMoves(o.name).paid;
+      return `<div class="row" onclick="editCompOpen('${o.id}')">
+      <div class="g"><b>${esc(o.name)}</b><span>حتى ${dmy(o.until)} · ${o.inWorks === false ? 'مش جوه الأعمال الافتتاحية' : 'محسوب جوه الأعمال الافتتاحية'}${o.note ? ' · ' + esc(o.note) : ''}${paidOpen ? ' · محصل منها ' + money(paidOpen) : ''}</span></div>
+      <div class="a num warn">${money(o.a)}</div></div>`; }).join('') : '<div class="empty">مفيش أرصدة افتتاحية للشركات</div>'}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق الافتتاحي</span><b class="num warn">${money(compOpenSum())}</b></div>
+    <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editCompOpen(null)">+ رصيد افتتاحي لشركة</button></div>
   </div>
   <div class="sec">تحصيلات ودفعات</div>
   <div class="card tight">
@@ -840,8 +888,8 @@ function vCustOne(name) {
   const stFull = custMoves(name);
   const mv = stFull.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
   let run2 = 0;
-  mv.forEach(x => { run2 += (x.k === 'work' ? x.a : -x.a); x.after = run2; });
-  const st = { moves: mv, billed: mv.filter(x => x.k === 'work').reduce((a, x) => a + x.a, 0), paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0), remaining: 0 };
+  mv.forEach(x => { run2 += (x.k === 'pay' ? -x.a : x.a); x.after = run2; });
+  const st = { moves: mv, billed: mv.filter(x => x.k !== 'pay').reduce((a, x) => a + x.a, 0), paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0), remaining: 0 };
   st.remaining = st.billed - st.paid;
   const rows = mv.slice().reverse();
   const jsName = JSON.stringify(name).replace(/"/g, '&quot;');
@@ -853,18 +901,20 @@ function vCustOne(name) {
       <div class="stat"><span class="k">المدفوع</span><span class="v num pos">${money(st.paid)}</span></div>
       <div class="stat"><span class="k">المتبقي</span><span class="v num ${st.remaining > 0 ? 'warn' : 'pos'}">${money(st.remaining)}</span></div>
     </div>
+    ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="editPay(null,${jsName})">+ دفعة من الشركة</button>
+      <button class="btn ghost sm" onclick="editCompOpen(null,${jsName})">+ رصيد افتتاحي</button>
       <button class="btn ghost sm" onclick="custPdf(${jsName})">كشف حساب PDF</button>
       <button class="btn ghost sm" onclick="custXlsx(${jsName})">إكسل</button>
     </div>
   </div>
   <div class="sec">كل الحركات (${rows.length})</div>
   <div class="card tight">
-    ${rows.map(x => `<div class="row" onclick="${x.k === 'pay' ? "editPay('" + x.id + "')" : "editLedger('" + x.id + "')"}">
-      <div style="width:4px;height:30px;border-radius:3px;background:${x.k === 'pay' ? '#1f7a4d' : '#1f4e79'}"></div>
+    ${rows.map(x => `<div class="row" onclick="${x.k === 'pay' ? "editPay('" + x.id + "')" : (x.k === 'open' ? "editCompOpen('" + x.id + "')" : "editLedger('" + x.id + "')")}">
+      <div style="width:4px;height:30px;border-radius:3px;background:${x.k === 'pay' ? '#1f7a4d' : (x.k === 'open' ? '#b8873a' : '#1f4e79')}"></div>
       <div class="g"><b>${esc(x.t || (x.k === 'pay' ? 'دفعة' : 'شغل'))}</b>
-        <span>${dmy(x.d)}${x.k === 'pay' ? ' · ' + esc(payLbl(x.m)) : (x.eq && eqById(x.eq) ? ' · ' + esc(eqById(x.eq).name) : '')} · المتبقي بعده ${money(x.after)}</span></div>
+        <span>${dmy(x.d)}${x.k === 'pay' ? ' · ' + esc(payLbl(x.m)) : (x.k === 'open' ? ' · مستحق افتتاحي' : (x.eq && eqById(x.eq) ? ' · ' + esc(eqById(x.eq).name) : ''))} · المتبقي بعده ${money(x.after)}</span></div>
       <div class="a num ${x.k === 'pay' ? 'pos' : ''}">${money(x.a)}</div></div>`).join('') || '<div class="empty">مفيش حركات على الشركة دي</div>'}
   </div>
   <div style="height:8px"></div></div>` + nav('more');
@@ -1214,6 +1264,12 @@ function vSet() {
     <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الصافي = المبلغ + الضريبة − الخصم. بتتطبق على كل الفواتير الضريبية والكشوف والتقارير.</div>
   </div>
   <div class="card">
+    <div class="sec" style="margin-top:0">الشركاء ونصيب كل واحد</div>
+    ${PARTNERS().map(x => `<div class="kv"><span>نصيب ${esc(x.n)}</span><b class="num">${x.p}%</b></div>`).join('')}
+    <button class="btn ghost sm" onclick="editPartners()" style="margin-top:6px">تعديل النسب</button>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الصافي (أعمال − سواقين − مصروفات + الرصيد الافتتاحي) بيتقسم على الشركاء بالنسب دي.</div>
+  </div>
+  <div class="card">
     <div class="sec" style="margin-top:0">المعدات والسواقين</div>
     <button class="btn ghost sm" onclick="addEquipment()">+ معدة</button>
     <button class="btn ghost sm" onclick="addDriver()" style="margin-top:6px">+ سواق</button>
@@ -1244,6 +1300,25 @@ function editRates() {
   });
 }
 
+function editPartners() {
+  const P = PARTNERS();
+  openSheet('نصيب الشركاء', [
+    { l: 'اسم الشريك الأول', t: 'text', v: P[0].n },
+    { l: 'نسبته %', t: 'num', v: P[0].p },
+    { l: 'اسم الشريك التاني', t: 'text', v: P[1].n },
+    { l: 'نسبته %', t: 'num', v: P[1].p }
+  ], v => {
+    const n1 = String(v[0] || '').trim() || 'عيد عبدالسلام';
+    const n2 = String(v[2] || '').trim() || 'ياسر عبدالسلام';
+    const p1 = n2num(v[1], 50), p2 = n2num(v[3], 100 - p1);
+    if (p1 + p2 !== 100 && !window.confirm('مجموع النسب ' + (p1 + p2) + '% مش ١٠٠٪. أحفظ زي ما هو؟')) return;
+    DB.cfg = DB.cfg || {};
+    DB.cfg.pn1 = n1; DB.cfg.pn2 = n2; DB.cfg.ps1 = p1; DB.cfg.ps2 = p2;
+    toast('اتحفظت النسب · ' + n1 + ' ' + p1 + '% · ' + n2 + ' ' + p2 + '%');
+  });
+}
+function n2num(x, dflt) { const n = parseFloat(String(x == null ? '' : x).replace(/[^\d.\-]/g, '')); return isNaN(n) ? dflt : Math.round(n * 100) / 100; }
+
 function forceUpdate() {
   toast('بنجدد النسخة…');
   const done = () => location.reload();
@@ -1272,6 +1347,7 @@ function rowDel(kind, id) {
 function fixEqOpen(d) {
   let ch = false;
   if (!Array.isArray(d.eqOpen)) { d.eqOpen = []; ch = true; }
+  if (!Array.isArray(d.compOpen)) { d.compOpen = []; ch = true; }
   return ch;
 }
 
@@ -2496,8 +2572,8 @@ function sysSheets() {
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   S.push({
     name: 'المعدات', title: 'المعدات', sub: 'صافي كل معدة',
-    cols: [{ h: 'المعدة / Equipment', w: 26 }, { h: 'أعمال', w: 15, t: 'm' }, { h: 'سواقين (أيام مسجلة)', w: 18, t: 'm' }, { h: 'سائق يدوي', w: 14, t: 'm' }, { h: 'مصروف', w: 15, t: 'm' }, { h: 'الصافي', w: 15, t: 'm' }, { h: 'نصيب الشريك %', w: 13, t: 'n' }],
-    rows: eqs.map(e => { const s = stats(e.id); return [e.name, s.w, s.dl, s.dm, s.x, s.net, (e.share || 50)]; }),
+    cols: [{ h: 'المعدة / Equipment', w: 26 }, { h: 'أعمال', w: 15, t: 'm' }, { h: 'سواقين (أيام مسجلة)', w: 18, t: 'm' }, { h: 'سائق يدوي', w: 14, t: 'm' }, { h: 'مصروف', w: 15, t: 'm' }, { h: 'الصافي', w: 15, t: 'm' }, { h: 'نصيب ' + PARTNERS()[0].n, w: 16, t: 'm' }, { h: 'نصيب ' + PARTNERS()[1].n, w: 16, t: 'm' }],
+    rows: eqs.map(e => { const s = stats(e.id); const ps = pshare(s.net); return [e.name, s.w, s.dl, s.dm, s.x, s.net, ps[0].a, ps[1].a]; }),
     sums: [1, 2, 3, 4, 5]
   });
   const expTypes = ['سولار', 'سواق', 'صيانة', 'قطع غيار', 'غير ذلك'];
@@ -2717,16 +2793,19 @@ function confirmBox(html, onOk) {
 /* ---------- كشف حساب الشركة ---------- */
 function custMoves(name, excludeId) {
   const mv = [];
+  (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(name || '').trim() && o.id !== excludeId)
+    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', t: 'رصيد افتتاحي' + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
   DB.ledger.filter(r => r.k === 'work' && (r.who || 'غير محدد') === name && r.id !== excludeId)
     .forEach(r => mv.push({ id: r.id, d: r.d || '', k: 'work', t: r.t || 'شغل', eq: r.eq, a: +r.a || 0 }));
   DB.collections.filter(c => c.cust === name && c.id !== excludeId)
     .forEach(c => mv.push({ id: c.id, d: c.d || '', k: 'pay', t: c.t || 'دفعة', m: c.m || 'cash', a: +c.a || 0 }));
-  mv.sort((x, y) => String(x.d || '9999-99-99').localeCompare(String(y.d || '9999-99-99')) || (x.k === 'work' ? 0 : 1) - (y.k === 'work' ? 0 : 1));
+  mv.sort((x, y) => String(x.d || '9999-99-99').localeCompare(String(y.d || '9999-99-99')) || (x.k === 'pay' ? 1 : 0) - (y.k === 'pay' ? 1 : 0));
   let run = 0;
-  mv.forEach(x => { run += (x.k === 'work' ? x.a : -x.a); x.after = run; });
-  const billed = mv.filter(x => x.k === 'work').reduce((s, x) => s + x.a, 0);
+  mv.forEach(x => { run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
+  const billed = mv.filter(x => x.k !== 'pay').reduce((s, x) => s + x.a, 0);
   const paid = mv.filter(x => x.k === 'pay').reduce((s, x) => s + x.a, 0);
-  return { moves: mv, billed, paid, remaining: billed - paid, nWork: mv.filter(x => x.k === 'work').length, nPay: mv.filter(x => x.k === 'pay').length };
+  const openAmt = mv.filter(x => x.k === 'open').reduce((s, x) => s + x.a, 0);
+  return { moves: mv, billed, paid, openAmt, remaining: billed - paid, nWork: mv.filter(x => x.k === 'work').length, nPay: mv.filter(x => x.k === 'pay').length };
 }
 
 function editPay(id, co) {
@@ -2827,11 +2906,12 @@ function custMovesSel(name) {
   const full = custMoves(name);
   const mv = full.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
   let run = 0;
-  mv.forEach(x => { run += (x.k === 'work' ? x.a : -x.a); x.after = run; });
+  mv.forEach(x => { run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
   return {
     moves: mv,
-    billed: mv.filter(x => x.k === 'work').reduce((a, x) => a + x.a, 0),
+    billed: mv.filter(x => x.k !== 'pay').reduce((a, x) => a + x.a, 0),
     paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0),
+    openAmt: mv.filter(x => x.k === 'open').reduce((a, x) => a + x.a, 0),
     remaining: 0
   };
 }
@@ -2857,7 +2937,7 @@ function custSheetInner(name, st) {
           <td class="c num">${i + 1}</td>
           <td class="c num">${dmy(x.d)}</td>
           <td>${esc(x.t || '')}${x.k === 'pay' ? ' · ' + esc(payLbl(x.m)) : (x.eq && eqById(x.eq) ? ' · ' + esc(eqById(x.eq).name) : '')}</td>
-          <td class="c num">${x.k === 'work' ? money(x.a) : ''}</td>
+          <td class="c num">${x.k !== 'pay' ? money(x.a) : ''}</td>
           <td class="c num">${x.k === 'pay' ? money(x.a) : ''}</td>
           <td class="c num"><b>${money(x.after)}</b></td></tr>`).join('')}
         ${st.moves.length ? '' : '<tr><td class="c" colspan="6">مفيش حركات على الشركة دي</td></tr>'}
@@ -2866,6 +2946,7 @@ function custSheetInner(name, st) {
     <div class="sh-tot">
       <table>
         <tr class="main"><td>إجمالي الأعمال / Total Work</td><td class="c num">${money(st.billed)}</td></tr>
+        ${st.openAmt ? `<tr><td>منه رصيد افتتاحي مستحق / Opening Due</td><td class="c num">${money(st.openAmt)}</td></tr>` : ''}
         <tr><td>إجمالي المدفوع / Total Paid</td><td class="c num">${money(st.paid)}</td></tr>
         <tr class="sub"><td>المتبقي / Remaining</td><td class="c num">${money(st.remaining)}</td></tr>
       </table>
@@ -2921,7 +3002,7 @@ function eqSheetInner(id) {
         ${by.map(b => `<tr><td>مصروف · ${esc(b[0])} / Expense</td><td class="c num">${money(b[1])}</td></tr>`).join('')}
         <tr><td>إجمالي المصروفات / Total Expenses</td><td class="c num">${money(s.x)}</td></tr>
         <tr class="sub"><td>الصافي / Net</td><td class="c num">${money(s.net)}</td></tr>
-        <tr><td>نصيب الشريك ${(e.share || 50)}% / Partner Share</td><td class="c num">${money(s.net * (e.share || 50) / 100)}</td></tr>
+        ${pshare(s.net).map(x => `<tr><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
         <tr><td style="font-size:8pt;color:#66757f">السلف والمدفوعات بتتخصم من حساب السواق بس — مش من تكلفة المعدة</td><td class="c num"></td></tr>
       </table>
     </div>
@@ -2993,7 +3074,7 @@ async function custXlsx(name) {
     const sh = {
       name: 'كشف حساب', title: 'كشف حساب — ' + name, sub: 'الأعمال والمدفوعات',
       cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'البيان / Description', w: 32 }, { h: 'النوع', w: 12 }, { h: 'طريقة الدفع', w: 14 }, { h: 'عليه (أعمال)', w: 16, t: 'm' }, { h: 'المدفوع', w: 15, t: 'm' }, { h: 'المتبقي', w: 15, t: 'm' }],
-      rows: st.moves.map(x => [x.d, x.t || '', x.k === 'work' ? 'أعمال' : 'مدفوع', x.k === 'pay' ? payLbl(x.m) : '', x.k === 'work' ? x.a : 0, x.k === 'pay' ? x.a : 0, x.after]),
+      rows: st.moves.map(x => [x.d, x.t || '', x.k === 'pay' ? 'مدفوع' : (x.k === 'open' ? 'رصيد افتتاحي' : 'أعمال'), x.k === 'pay' ? payLbl(x.m) : '', x.k !== 'pay' ? x.a : 0, x.k === 'pay' ? x.a : 0, x.after]),
       sums: [4, 5]
     };
     previewBook('كشف حساب — ' + name, [sh], custFileName(name, '.xlsx'));
@@ -3013,9 +3094,9 @@ async function eqXlsx(id) {
       sums: [4]
     };
     const sh2 = {
-      name: 'الإجماليات', title: 'إجماليات — ' + e.name, sub: 'الصافي ونصيب الشريك',
+      name: 'الإجماليات', title: 'إجماليات — ' + e.name, sub: 'الصافي ونصيب الشركاء',
       cols: [{ h: 'البند', w: 28 }, { h: 'المبلغ', w: 16, t: 'm' }],
-      rows: [['الأعمال', s.w], ['السائق', s.d]].concat(by.map(b => ['مصروف · ' + b[0], b[1]])).concat([['إجمالي المصروفات', s.x], ['الصافي', s.net], ['نصيب الشريك ' + (e.share || 50) + '%', s.net * (e.share || 50) / 100]]),
+      rows: [['الأعمال', s.w], ['السائق', s.d]].concat(by.map(b => ['مصروف · ' + b[0], b[1]])).concat([['إجمالي المصروفات', s.x], ['الصافي', s.net]]).concat(pshare(s.net).map(x => ['نصيب ' + x.n + ' ' + x.p + '%', x.a])),
       sums: [1]
     };
     previewBook('كشف حساب معدة — ' + e.name, [sh1, sh2], 'كشف حساب معدة - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
@@ -4117,7 +4198,7 @@ function vRep() {
       <div class="stat"><span class="k">السواقين</span><span class="v num">${money(d.drvSal + d.drvExp)}</span></div>
       <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(d.exp)}</span></div>
     </div>
-    <div class="kv" style="margin-top:8px"><span>نصيب كل شريك (النص)</span><b class="num">${money(d.net / 2)}</b></div>
+    ${pshare(d.net).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
     <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
   </div>
   <div class="sec">الأقسام اللي تدخل في التقرير</div>
@@ -4163,7 +4244,7 @@ function repInner() {
       <tr class="main"><td>صافي الشركة / Net</td><td class="c num">${money(d.net)}</td></tr>
       <tr><td>مدفوعات الشركات / Collections</td><td class="c num">${money(d.paidCo)}</td></tr>
       <tr><td>فواتير / Invoices</td><td class="c num">${money(d.invTot)} (${d.invs.length})</td></tr>
-      <tr class="sub"><td>نصيب كل شريك / Partner half</td><td class="c num">${money(d.net / 2)}</td></tr>
+      ${pshare(d.net).map(x => `<tr class="sub"><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
     </table></div>
     ${shSign()}
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
@@ -4178,7 +4259,7 @@ function repXlsx() {
     const s1 = {
       name: 'ملخص', title: 'تقرير — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to),
       cols: [{ h: 'البند', w: 30 }, { h: 'القيمة', w: 16, t: 'm' }],
-      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot], ['نصيب كل شريك', d.net / 2]],
+      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot]].concat(pshare(d.net).map(x => ['نصيب ' + x.n + ' ' + x.p + '%', x.a])),
       sums: [1]
     };
     const s2 = {
@@ -4749,6 +4830,38 @@ function taxImportDo() {
   location.hash = '#/tax'; render();
 }
 
+/* ---------- أرصدة افتتاحية للشركات ---------- */
+function compOpenMatch(nm) {
+  const raw = String(nm || '').trim();
+  if (!raw) return '';
+  const list = coList().concat((DB.compOpen || []).map(o => String(o.name || '').trim())).filter(Boolean);
+  const ex = list.find(n => n === raw);
+  if (ex) return ex;
+  const inside = list.filter(n => raw.indexOf(n) >= 0 || n.indexOf(raw) >= 0).sort((a, b) => b.length - a.length);
+  return inside.length ? inside[0] : raw;
+}
+function editCompOpen(id, name) {
+  const o = id ? (DB.compOpen || []).find(x => x.id === id) : { name: name || '', until: '', a: 0, note: '', inWorks: true };
+  if (!o) return;
+  const opts = coList();
+  if (o.name && opts.indexOf(o.name) < 0) opts.push(o.name);
+  openSheet(id ? 'تعديل رصيد افتتاحي لشركة' : 'رصيد افتتاحي لشركة', [
+    { l: 'الشركة', t: 'combo', v: o.name, o: opts },
+    { l: 'حتى تاريخ', t: 'date', v: o.until || (mkey(today()) + '-01') },
+    { l: 'المبلغ المستحق', t: 'num', v: o.a },
+    { l: 'ملاحظة (اختياري)', t: 'text', v: o.note || '' },
+    { l: 'محسوب جوه الأعمال الافتتاحية (مش هيتضاف للإيراد)', t: 'check', v: o.inWorks !== false }
+  ], v => {
+    const nm = compOpenMatch(v[0]);
+    if (!nm) { toast('اكتب اسم الشركة'); return; }
+    if (!(+v[2] || 0)) { toast('اكتب المبلغ'); return; }
+    DB.compOpen = DB.compOpen || [];
+    const rec = { id: id || uid('CO'), name: nm, until: v[1], a: n2(v[2]), note: v[3] || '', inWorks: !!v[4] };
+    if (id) Object.assign(DB.compOpen.find(x => x.id === id), rec); else DB.compOpen.push(rec);
+    toast('اتحفظ الرصيد الافتتاحي · ' + money(rec.a));
+  }, id ? () => { DB.compOpen = (DB.compOpen || []).filter(x => x.id !== id); toast('اتشال الرصيد الافتتاحي'); } : null);
+}
+
 /* ---------- أرصدة افتتاحية للمعدات ---------- */
 function editEqOpen(id) {
   const e = eqById(id); if (!e) return;
@@ -4779,10 +4892,13 @@ function eqOpenImport() {
   el.innerHTML = `<div class="in" style="max-height:90vh;overflow:auto">
     <h3>استيراد أرصدة افتتاحية</h3>
     <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-bottom:8px">
-      سطر لكل معدة:<br><b>اسم المعدة | حتى تاريخ | الأعمال | السواقين | المصروفات</b><br>
-      مثال: <span dir="ltr">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280</span>
+      سطر لكل معدة (٥ خانات):<br><b>اسم المعدة | حتى تاريخ | الأعمال | السواقين | المصروفات</b><br>
+      <span dir="ltr">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280</span><br>
+      وسطر لكل شركة (٣ خانات):<br><b>اسم الشركة | حتى تاريخ | المبلغ المستحق</b><br>
+      <span dir="ltr">شركة الحمد | 2026-10-31 | 473700</span>
     </div>
-    <textarea id="eqoimp" style="width:100%;min-height:120px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280</textarea>
+    <textarea id="eqoimp" style="width:100%;min-height:140px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280
+شركة الحمد — القطامية مصنع الأسمنت | 2026-10-31 | 473700</textarea>
     <div id="eqoimp_prev" style="margin-top:8px;font-size:12px"></div>
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="eqOpenImportPreview()">معاينة</button>
@@ -4795,34 +4911,49 @@ function eqOpenImport() {
 }
 function eqOpenImportPreview() {
   const txt = (document.getElementById('eqoimp') || {}).value || '';
-  const rows = txt.split(/\n+/).map(line => {
-    const p = line.split('|').map(x => x.trim()).filter((x, i) => i < 5 && x !== '');
-    if (p.length < 5) return null;
-    const nm = p[0];
-    const eq = DB.equipment.find(e => String(e.name).trim() === nm) || DB.equipment.find(e => String(e.name).indexOf(nm) >= 0 || nm.indexOf(String(e.name)) >= 0);
-    return { name: nm, eq: eq ? eq.id : '', until: p[1], w: n2(p[2]), d: n2(p[3]), x: n2(p[4]) };
-  }).filter(Boolean);
+  const eqRows = [], coRows = [];
+  txt.split(/\n+/).forEach(line => {
+    const p = line.split('|').map(x => x.trim());
+    if (!p[0]) return;
+    if (p.length >= 5) {
+      const nm = p[0];
+      const eq = DB.equipment.find(e => String(e.name).trim() === nm) || DB.equipment.find(e => String(e.name).indexOf(nm) >= 0 || nm.indexOf(String(e.name)) >= 0);
+      eqRows.push({ name: nm, eq: eq ? eq.id : '', until: p[1], w: n2(p[2]), d: n2(p[3]), x: n2(p[4]) });
+    } else if (p.length >= 3) {
+      coRows.push({ name: p[0], co: compOpenMatch(p[0]), until: p[1], a: n2(p[2]) });
+    }
+  });
   const box = document.getElementById('eqoimp_prev');
   const go = document.getElementById('eqoimp_go');
-  if (!rows.length) { box.innerHTML = '<b style="color:#b3261e">مفيش سطور مفهومة — كل سطر لازم ٥ خانات مفصولة بـ |</b>'; go.style.display = 'none'; return; }
-  window.__eqOpenImp = rows;
-  box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">${rows.length} سطر:</div>` + rows.map(r => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed #dde5ef;padding:3px 0">
-    <span>${esc(r.name)}${r.eq ? '' : ' <b style="color:#b3261e">(مش موجودة في المعدات)</b>'}</span>
-    <b class="num">${dmy(r.until)} · صافي ${money(r.w - r.d - r.x)}</b></div>`).join('');
+  if (!eqRows.length && !coRows.length) { box.innerHTML = '<b style="color:#b3261e">مفيش سطور مفهومة — معدة: ٥ خانات · شركة: ٣ خانات، مفصولة بـ |</b>'; go.style.display = 'none'; return; }
+  window.__eqOpenImp = { eq: eqRows, co: coRows };
+  const line = (a, b) => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed #dde5ef;padding:3px 0"><span>${a}</span><b class="num">${b}</b></div>`;
+  box.innerHTML =
+    (eqRows.length ? `<div style="font-weight:800;margin-bottom:4px">معدات (${eqRows.length}):</div>` + eqRows.map(r => line(esc(r.name) + (r.eq ? '' : ' <b style="color:#b3261e">(مش موجودة في المعدات)</b>'), dmy(r.until) + ' · صافي ' + money(r.w - r.d - r.x))).join('') : '') +
+    (coRows.length ? `<div style="font-weight:800;margin:8px 0 4px">شركات (${coRows.length}) — مستحق مش إيراد:</div>` + coRows.map(r => line(esc(r.co), dmy(r.until) + ' · ' + money(r.a))).join('') : '');
   go.style.display = '';
 }
 function eqOpenImportDo() {
-  const rows = window.__eqOpenImp || [];
-  const ok = rows.filter(r => r.eq);
-  if (!ok.length) return toast('مفيش معدات مطابقة');
-  if (!window.confirm('هيتحفظ رصيد افتتاحي لـ ' + ok.length + ' معدة. متأكد؟')) return;
-  DB.eqOpen = DB.eqOpen || [];
-  ok.forEach(r => {
+  const imp = window.__eqOpenImp || { eq: [], co: [] };
+  const okEq = (imp.eq || []).filter(r => r.eq);
+  const okCo = (imp.co || []).filter(r => r.co && r.a);
+  if (!okEq.length && !okCo.length) return toast('مفيش سطور مطابقة');
+  const parts = [];
+  if (okEq.length) parts.push(okEq.length + ' معدة');
+  if (okCo.length) parts.push(okCo.length + ' شركة');
+  if (!window.confirm('هيتحفظ رصيد افتتاحي لـ ' + parts.join(' و ') + '. متأكد؟')) return;
+  DB.eqOpen = DB.eqOpen || []; DB.compOpen = DB.compOpen || [];
+  okEq.forEach(r => {
     const rec = DB.eqOpen.find(x => x.eq === r.eq);
     const o = { eq: r.eq, until: r.until, w: r.w, d: r.d, x: r.x };
     if (rec) Object.assign(rec, o); else DB.eqOpen.push(o);
   });
-  save(); closeSheet(); toast('اتحفظ لـ ' + ok.length + ' معدة');
+  okCo.forEach(r => {
+    const rec = DB.compOpen.find(x => String(x.name || '').trim() === r.co);
+    const o = { name: r.co, until: r.until, a: r.a, inWorks: true, note: String(r.name || '').trim() !== r.co ? String(r.name).replace(r.co, '').replace(/^[\s—\-·]+/, '').trim() : '' };
+    if (rec) Object.assign(rec, { until: o.until, a: o.a }); else DB.compOpen.push(Object.assign({ id: uid('CO') }, o));
+  });
+  save(); closeSheet(); toast('اتحفظ ' + parts.join(' و '));
   rerender();
 }
 
@@ -4837,6 +4968,7 @@ function fhtml(f, i) {
   if (f.t === 'date') return `<label>${esc(f.l)}</label>${date3Html('f' + i, v)}`;
   if (f.t === 'time') return `<label>${esc(f.l)}</label><input id="f${i}" type="time" value="${esc(v)}">`;
   if (f.t === 'hour') return `<label>${esc(f.l)}</label><input id="f${i}" type="text" inputmode="numeric" autocomplete="off" placeholder="${esc(f.ph || '8')}" value="${esc(v)}">`;
+  if (f.t === 'check') return `<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600"><input type="checkbox" id="f${i}" style="width:18px;height:18px" ${f.v ? 'checked' : ''}> <span>${esc(f.l)}</span></label>`;
   return `<label>${esc(f.l)}</label><input id="f${i}" type="text" value="${esc(v)}">`;
 }
 function openSheet(title, fields, onSave, onDelete) {
@@ -4862,6 +4994,7 @@ function sheetSave() {
   if (!SHEET) return;
   const vals = SHEET.fields.map((f, i) => {
     if (f.t === 'date') return date3Read('f' + i);
+    if (f.t === 'check') return !!document.getElementById('f' + i).checked;
     const e = document.getElementById('f' + i);
     return f.t === 'num' ? n2(e.value) : e.value.trim();
   });
@@ -4905,9 +5038,10 @@ function editLedger(id, eqId) {
   }, id ? () => { DB.ledger = DB.ledger.filter(x => x.id !== id); toast('اتحذفت'); } : null);
 }
 
-function editInvoice(id, taxed) {
-  const i = id ? DB.invoices.find(x => x.id === id) : { taxed: !!taxed, co: '', taxNo: '', d: today(), amt: 0, st: 'paid', bank: '', po: '', note: '', costs: [] };
+function editInvoice(id, taxed, eqId) {
+  const i = id ? DB.invoices.find(x => x.id === id) : { taxed: !!taxed, co: '', taxNo: '', d: today(), amt: 0, st: 'paid', bank: '', po: '', note: '', costs: [], eq: eqId || '' };
   const costsTxt = (i.costs || []).map(c => c.t + ' | ' + c.a).join('\n');
+  const eqOpts = [['', 'بدون معدة']].concat(DB.equipment.filter(e => e.mode === 'ledger').map(e => [e.id, e.name]));
   openSheet(id ? 'تعديل فاتورة' : 'فاتورة جديدة', [
     { l: 'الشركة', t: 'text', v: i.co },
     { l: 'الرقم الضريبي', t: 'text', v: i.taxNo },
@@ -4917,12 +5051,13 @@ function editInvoice(id, taxed) {
     { l: 'الحالة', t: 'select', v: i.st, o: [['paid', 'خالص'], ['unpaid', 'لم تسدد']] },
     { l: 'تاريخ الحساب البنكي', t: 'date', v: i.bank },
     { l: 'ملاحظة', t: 'text', v: i.note },
-    { l: 'التكلفة (سطر لكل بند: البيان | المبلغ)', t: 'textarea', v: costsTxt }
+    { l: 'التكلفة (سطر لكل بند: البيان | المبلغ)', t: 'textarea', v: costsTxt },
+    { l: 'المعدة (مستند مسجل عليها — مش بيأثر على حسابها)', t: 'select', v: i.eq || '', o: eqOpts }
   ], v => {
     const costs = String(v[8] || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
       const p = l.split('|'); return { t: (p[0] || 'تكلفة').trim(), a: n2(p[1] || 0) };
     }).filter(c => c.a);
-    const o = { id: id || uid('I'), taxed: i.taxed, co: v[0], taxNo: v[1], po: v[2], d: v[3], amt: v[4], st: v[5], bank: v[6], note: v[7], costs };
+    const o = { id: id || uid('I'), taxed: i.taxed, co: v[0], taxNo: v[1], po: v[2], d: v[3], amt: v[4], st: v[5], bank: v[6], note: v[7], costs, eq: v[9] || '' };
     if (id) Object.assign(DB.invoices.find(x => x.id === id), o);
     else DB.invoices.push(o);
     toast('تم الحفظ');
@@ -5101,14 +5236,13 @@ function addEquipment() {
   openSheet('معدة جديدة', [
     { l: 'الاسم', t: 'text', v: '' },
     { l: 'نوع الصفحة', t: 'select', v: 'ledger', o: [['ledger', 'حركات (أعمال/سائق/مصروفات)'], ['rental', 'إيجار يومي']] },
-    { l: 'نصيب الشريك %', t: 'num', v: 50 },
     { l: 'ملاحظة', t: 'text', v: '' }
   ], v => {
     if (!v[0]) return toast('اكتب الاسم');
     if (v[1] === 'rental') {
       DB.rentals.push({ id: uid('R'), eq: 'x', cust: v[0], units: [{ n: 'أول', rate: 0 }, { n: 'تاني', rate: 0 }], days: [], extras: [], pays: [] });
     } else {
-      DB.equipment.push({ id: uid('E'), name: v[0], mode: 'ledger', share: v[2] || 50, note: v[3] });
+      DB.equipment.push({ id: uid('E'), name: v[0], mode: 'ledger', share: 50, note: v[2] });
     }
     toast('اتضافت');
   });
@@ -5118,13 +5252,11 @@ function editEquipment(id) {
   const e = eqById(id); if (!e) return;
   openSheet('تعديل المعدة', [
     { l: 'الاسم', t: 'text', v: e.name },
-    { l: 'نصيب الشريك %', t: 'num', v: e.share == null ? 50 : e.share },
     { l: 'ملاحظة', t: 'text', v: e.note || '' }
   ], v => {
     if (!v[0]) return toast('اكتب الاسم');
     e.name = v[0];
-    e.share = v[1] === '' ? 50 : v[1];
-    e.note = v[2];
+    e.note = v[1];
     save(); toast('اتعدل'); render();
   }, () => {
     DB.equipment = DB.equipment.filter(x => x.id !== id);
