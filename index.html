@@ -99,8 +99,8 @@ nav{
   display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30
 }
 nav{padding:5px 1px calc(5px + env(safe-area-inset-bottom))}
-nav a{flex:1;min-width:0;text-align:center;font-size:8.5px;color:var(--mut);padding:2px 0;font-weight:600;white-space:nowrap;overflow:hidden;letter-spacing:-.15px}
-nav a .ic{display:block;font-size:15px;line-height:1.15;margin-bottom:0}
+nav a{flex:1;min-width:0;text-align:center;font-size:7.9px;color:var(--mut);padding:2px 0;font-weight:600;white-space:nowrap;overflow:hidden;letter-spacing:-.25px;text-overflow:ellipsis}
+nav a .ic{display:block;font-size:14px;line-height:1.1;margin-bottom:0}
 nav a.on{color:var(--acc)}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 48;
+const BUILD = 50;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -267,6 +267,24 @@ function cleanMails(v) {
     .split('|').map(s => s.trim())
     .filter(s => s && !/trust\.3id@|@gami[l]/i.test(s))
     .join(' | ');
+}
+function defaultPeople() {
+  return [
+    { id: 'PS1', name: 'محمد سيد عبدالسلام', role: 'محاسب', salary: 0 },
+    { id: 'PS2', name: 'عيد عبدالسلام', role: 'إدارة', salary: 0 },
+    { id: 'PS3', name: 'عبداللطيف', role: 'سواق ومسؤول عن المعدات', salary: 0, drv: 'D07' }
+  ];
+}
+function fixPeople(d) {
+  let ch = false;
+  if (!Array.isArray(d.people) || !d.people.length) { d.people = defaultPeople(); ch = true; }
+  if (!Array.isArray(d.personPays)) { d.personPays = []; ch = true; }
+  if (!Array.isArray(d.drivers)) { d.drivers = []; ch = true; }
+  if (!d.drivers.some(x => String(x.name || '').indexOf('عبداللطيف') >= 0)) {
+    d.drivers.push({ id: 'D07', name: 'عبداللطيف', role: 'سواق ومسؤول عن المعدات', daily: 0, otRate: 0, note: '' });
+    ch = true;
+  }
+  return ch;
 }
 function linkDrivers(d) {
   let ch = false;
@@ -299,6 +317,7 @@ function load() {
       if (d && d.v === 1) {
         let ch = fixEmails(d);
         if (linkDrivers(d)) ch = true;
+        if (fixPeople(d)) ch = true;
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -393,6 +412,7 @@ function nav(active) {
     ['#/eq', '▤', 'المعدات', 'eq'],
     ['#/inv', '▦', 'الفواتير', 'inv'],
     ['#/drv', '◍', 'السواقين', 'drv'],
+    ['#/exp', '💸', 'مصروفات', 'exp'],
     ['#/quote', '🧾', 'عرض سعر', 'quote'],
     ['#/eid', '▣', 'حساب عيد', 'eid'],
     ['#/more', '⋯', 'المزيد', 'more']
@@ -3213,6 +3233,272 @@ function eqPickers(id) {
   </div>`;
 }
 
+/* ================= تاب المصروفات: مين دفع ================= */
+const peopleList = () => (DB.people || []);
+const personById = id => (DB.people || []).find(p => p.id === id) || null;
+const expAll = () => DB.ledger.filter(r => r.k === 'expense');
+const expFiltered = () => expAll().filter(r =>
+  (!UI.expM || mkey(r.d) === UI.expM) &&
+  (!UI.expBy || r.by === UI.expBy) &&
+  (!UI.expType || expType(r) === UI.expType));
+function drvMonthDue(drvId, m) {
+  const days = DB.driverLines.filter(l => l.drv === drvId && (l.k === 'day' || l.k === 'add' || !l.k) && (!m || mkey(l.d) === m))
+    .reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0);
+  const man = DB.ledger.filter(r => r.k === 'driver' && r.drv === drvId && (!m || mkey(r.d) === m)).reduce((s, r) => s + (+r.a || 0), 0);
+  const paid = DB.driverLines.filter(l => l.drv === drvId && (l.k === 'pay' || l.k === 'adv') && (!m || mkey(l.d) === m))
+    .reduce((s, l) => s + (+l.daily || 0), 0);
+  return { days: days, man: man, due: days + man, paid: paid };
+}
+function personStmt(pid, m) {
+  const p = personById(pid) || {};
+  const exps = expAll().filter(r => r.by === pid && (!m || mkey(r.d) === m))
+    .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+  const expTotal = exps.reduce((s, r) => s + (+r.a || 0), 0);
+  const dm = p.drv ? drvMonthDue(p.drv, m) : { days: 0, man: 0, due: 0, paid: 0 };
+  const salary = p.drv ? dm.due : (+p.salary || 0);
+  const pays = (DB.personPays || []).filter(x => x.pid === pid && (!m || mkey(x.d) === m))
+    .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+  const paid = pays.reduce((s, x) => s + (+x.a || 0), 0) + (p.drv ? dm.paid : 0);
+  const due = expTotal + salary;
+  return { p: p, exps: exps, expTotal: expTotal, salary: salary, dm: dm, pays: pays, paid: paid, due: due, rem: due - paid };
+}
+function expMonthNav(m) {
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+    <button class="btn ghost sm" style="width:auto;padding:8px 14px" onclick="UI.expM='${shiftMonth(m, -1)}';render()">‹</button>
+    <div style="flex:1;text-align:center;font-weight:800">${m ? mlbl(m) : 'كل الشهور'}</div>
+    <button class="btn ghost sm" style="width:auto;padding:8px 14px" onclick="UI.expM='${shiftMonth(m, 1)}';render()">›</button>
+    ${m ? `<button class="btn ghost sm" style="width:auto;padding:8px 10px" onclick="UI.expM='';render()">الكل</button>` : ''}
+  </div>`;
+}
+function editExpenseTab(id) {
+  const r = id ? DB.ledger.find(x => x.id === id) : { eq: '', d: today(), k: 'expense', t: '', a: 0, c: 'غير ذلك', by: (peopleList()[0] || {}).id || '' };
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
+  openSheet(id ? 'تعديل مصروف' : 'مصروف جديد', [
+    { l: 'التاريخ', t: 'date', v: r.d },
+    { l: 'البيان', t: 'text', v: r.t },
+    { l: 'المبلغ', t: 'num', v: r.a },
+    { l: 'نوع المصروف', t: 'select', v: r.c || 'غير ذلك', o: EXP_TYPES.map(x => [x, x]) },
+    { l: 'اللي دفع', t: 'select', v: r.by || '', o: [['', 'بدون']].concat(peopleList().map(p => [p.id, p.name])) },
+    { l: 'المعدة (اختياري)', t: 'select', v: r.eq || '', o: [['', 'عام (بدون معدة)']].concat(eqs.map(e => [e.id, e.name])) }
+  ], v => {
+    if (!n2(v[2])) { toast('اكتب المبلغ'); return; }
+    const o = { id: id || uid('L'), d: v[0], t: v[1], a: v[2], k: 'expense', c: v[3], by: v[4] || '', eq: v[5] || '', who: '' };
+    if (id) Object.assign(DB.ledger.find(x => x.id === id), o); else DB.ledger.push(o);
+    toast('اتسجل المصروف');
+  }, id ? () => { DB.ledger = DB.ledger.filter(x => x.id !== id); toast('اتحذف'); } : null);
+}
+function editPersonPay(id, pid) {
+  const x = id ? (DB.personPays || []).find(y => y.id === id) : { pid: pid || (peopleList()[0] || {}).id, d: today(), a: 0, t: '' };
+  openSheet(id ? 'تعديل دفعة' : 'دفعة للشخص', [
+    { l: 'الشخص', t: 'select', v: x.pid, o: peopleList().map(p => [p.id, p.name]) },
+    { l: 'التاريخ', t: 'date', v: x.d },
+    { l: 'المبلغ', t: 'num', v: x.a },
+    { l: 'ملاحظة', t: 'text', v: x.t }
+  ], v => {
+    const o = { id: id || uid('PP'), pid: v[0], d: v[1], a: v[2], t: v[3] };
+    if (id) Object.assign((DB.personPays || []).find(y => y.id === id), o);
+    else { DB.personPays = DB.personPays || []; DB.personPays.push(o); }
+    toast('اتسجلت');
+  }, id ? () => { DB.personPays = (DB.personPays || []).filter(y => y.id !== id); toast('اتحذفت'); } : null);
+}
+function editPerson(id) {
+  const p = id ? personById(id) : { name: '', role: '', salary: 0, drv: '' };
+  openSheet(id ? 'تعديل شخص' : 'شخص جديد', [
+    { l: 'الاسم', t: 'text', v: p.name },
+    { l: 'الصفة', t: 'text', v: p.role },
+    { l: 'السواق المرتبط (مرتبه من شاشة السواقين)', t: 'select', v: p.drv || '', o: [['', 'بدون']].concat(DB.drivers.map(d => [d.id, d.name])) },
+    { l: 'مرتب شهري ثابت (لو مش مربوط بسواق)', t: 'num', v: p.salary }
+  ], v => {
+    if (!v[0]) { toast('اكتب الاسم'); return; }
+    const o = { name: v[0], role: v[1], drv: v[2] || '', salary: v[3] };
+    if (id) Object.assign(personById(id), o);
+    else { DB.people = DB.people || []; DB.people.push(Object.assign({ id: uid('PS') }, o)); }
+    toast('تم');
+  }, null);
+}
+function vExp() {
+  const m = UI.expM || '';
+  const rows = expFiltered().sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
+  const tot = rows.reduce((s, r) => s + (+r.a || 0), 0);
+  const pName = id => (personById(id) || {}).name || 'بدون';
+  return hdr('المصروفات', 'مين دفع ومن جيبه') + `<div class="wrap">
+  <div class="card">
+    ${expMonthNav(m)}
+    <div class="qbar2">
+      <div><label>اللي دفع</label><select onchange="UI.expBy=this.value;render()">
+        <option value="">كل الناس</option>
+        ${peopleList().map(p => `<option value="${esc(p.id)}" ${UI.expBy === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+      </select></div>
+      <div><label>نوع المصروف</label><select onchange="UI.expType=this.value;render()">
+        <option value="">كل الأنواع</option>
+        ${EXP_TYPES.map(t => `<option value="${esc(t)}" ${UI.expType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+      </select></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="h"><span class="lbl">${rows.length} ${pl(rows.length, ['مصروف', 'مصروفين', 'مصروفات', 'مصروف'])}${m ? ' · ' + mlbl(m) : ''}</span><span class="val num">${money(tot)}</span></div>
+    <div class="inline" style="margin-top:8px">
+      <button class="btn" onclick="editExpenseTab(null)">+ مصروف</button>
+      <button class="btn ghost sm" onclick="expTabPdf()">PDF</button>
+      <button class="btn ghost sm" onclick="expTabXlsx()">إكسل</button>
+    </div>
+  </div>
+  <div class="sec">كشف كل شخص${m ? ' — ' + mlbl(m) : ''}</div>
+  <div class="card tight">
+    ${peopleList().map(p => {
+      const st = personStmt(p.id, m);
+      return `<a class="row" href="#/exp/p/${p.id}">
+        <div class="g"><b>${esc(p.name)}</b><span>${esc(p.role || '')}${st.salary ? ' · مرتب ' + money(st.salary) : ''} · دفع ${money(st.expTotal)}${st.paid ? ' · اتدفع له ' + money(st.paid) : ''}</span></div>
+        <div class="a num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</div></a>`;
+    }).join('')}
+    <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editPerson(null)">+ شخص</button></div>
+  </div>
+  <div class="card tight">
+    ${rows.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
+      <div class="g"><b>${esc(r.t || expType(r))}</b><span>${dmy(r.d)} · ${esc(expType(r))} · دفعها ${esc(pName(r.by))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
+      <div class="a num neg">${money(r.a)}</div></div>`).join('') || '<div class="empty">مفيش مصروفات في الفترة دي</div>'}
+  </div>
+  <div style="height:8px"></div></div>` + nav('exp');
+}
+function vExpPerson(pid) {
+  const p = personById(pid); if (!p) return vExp();
+  const m = UI.expM || '';
+  const st = personStmt(pid, m);
+  return hdr(p.name, p.role || 'كشف حساب', '#/exp') + `<div class="wrap">
+  <div class="card">
+    ${expMonthNav(m)}
+    <div class="grid g2">
+      <div class="stat big"><span class="k">مستحق ${m ? mlbl(m) : 'كل الفترة'}</span><span class="v num">${money(st.due)}</span></div>
+      <div class="stat big"><span class="k">المتبقي</span><span class="v num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</span></div>
+    </div>
+    <div class="grid g3" style="margin-top:8px">
+      <div class="stat"><span class="k">${st.p.drv ? 'مرتب السواق (الشهر)' : 'مرتب ثابت'}</span><span class="v num">${money(st.salary)}</span></div>
+      <div class="stat"><span class="k">مصروفات دفعها</span><span class="v num">${money(st.expTotal)}</span></div>
+      <div class="stat"><span class="k">اتدفع له</span><span class="v num pos">${money(st.paid)}</span></div>
+    </div>
+    <div class="inline" style="margin-top:10px">
+      <button class="btn" onclick="editPersonPay(null,'${pid}')">+ دفعة للشخص</button>
+      <button class="btn ghost sm" onclick="editPerson('${pid}')">تعديل المرتب</button>
+      <button class="btn ghost sm" onclick="personPdf('${pid}')">PDF</button>
+      <button class="btn ghost sm" onclick="personXlsx('${pid}')">إكسل</button>
+    </div>
+  </div>
+  <div class="sec">مصروفات دفعها من جيبه (${st.exps.length})</div>
+  <div class="card tight">
+    ${st.exps.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
+      <div class="g"><b>${esc(r.t || expType(r))}</b><span>${dmy(r.d)} · ${esc(expType(r))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
+      <div class="a num">${money(r.a)}</div></div>`).join('') || '<div class="empty">مفيش مصروفات</div>'}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه</span><b class="num">${money(st.expTotal)}</b></div>
+  </div>
+  <div class="sec">دفعات اتدفعت له (${st.pays.length})</div>
+  <div class="card tight">
+    ${st.pays.map(x => `<div class="row" onclick="editPersonPay('${x.id}')">
+      <div class="g"><b>${esc(x.t || 'دفعة')}</b><span>${dmy(x.d)}</span></div>
+      <div class="a num pos">${money(x.a)}</div></div>`).join('') || '<div class="empty">مفيش دفعات</div>'}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي المدفوع له</span><b class="num pos">${money(st.paid)}</b></div>
+  </div>
+  <div style="height:8px"></div></div>` + nav('exp');
+}
+function expRowsTable(rows) {
+  return rows.map((r, i) => `<tr>
+    <td class="c num">${i + 1}</td>
+    <td class="c num">${dmy(r.d)}</td>
+    <td>${esc(r.t || '')}</td>
+    <td class="c">${esc(expType(r))}</td>
+    <td class="c">${esc((personById(r.by) || {}).name || '—')}</td>
+    <td class="c">${esc(r.eq && eqById(r.eq) ? eqById(r.eq).name : '—')}</td>
+    <td class="c num">${money(r.a)}</td></tr>`).join('');
+}
+function expTabInner() {
+  const m = UI.expM || '';
+  const rows = expFiltered().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
+  const tot = rows.reduce((s, r) => s + (+r.a || 0), 0);
+  return `${shHead()}
+    <div class="sh-title">كشف المصروفات${m ? ' · ' + mlbl(m) : ''}</div>
+    <div class="sh-meta">
+      <div><span>الفترة / Period</span><b>${esc(m ? mlbl(m) : 'كل الفترات')}</b></div>
+      <div><span>اللي دفع / Paid by</span><b>${esc(UI.expBy ? ((personById(UI.expBy) || {}).name || '') : 'الكل')}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    <table class="sh-tbl">
+      <thead><tr><th style="width:6%">#</th><th style="width:12%">التاريخ<br>Date</th><th>البيان / Description</th><th style="width:12%">النوع</th><th style="width:14%">دفعها</th><th style="width:14%">المعدة</th><th style="width:14%">المبلغ<br>Amount</th></tr></thead>
+      <tbody>${expRowsTable(rows) || '<tr><td class="c" colspan="7">مفيش مصروفات</td></tr>'}</tbody>
+    </table>
+    <div class="sh-tot"><table><tr class="main"><td>إجمالي المصروفات / Total</td><td class="c num">${money(tot)}</td></tr></table></div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+async function expTabPdf() {
+  toast('بنجهّز الـ PDF…');
+  let blob = null;
+  try { blob = await pdfFromInner(expTabInner()); } catch (e) { pdfFail(e); return; }
+  await sharePdfBlob(blob, 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf', 'كشف المصروفات');
+}
+async function expTabXlsx() {
+  try {
+    toast('بنجهّز الإكسل…');
+    const rows = expFiltered().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
+    const sh = {
+      name: 'المصروفات', title: 'كشف المصروفات', sub: UI.expM ? mlbl(UI.expM) : 'كل الفترات',
+      cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'البيان', w: 30 }, { h: 'النوع', w: 13 }, { h: 'دفعها', w: 20 }, { h: 'المعدة', w: 18 }, { h: 'المبلغ', w: 15, t: 'm' }],
+      rows: rows.map(r => [r.d, r.t || '', expType(r), (personById(r.by) || {}).name || '', r.eq && eqById(r.eq) ? eqById(r.eq).name : '', (+r.a || 0)]),
+      sums: [5]
+    };
+    await shareBookXlsx(bookXlsx([sh]), 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx', 'كشف المصروفات');
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+function personSheetInner(pid) {
+  const m = UI.expM || '';
+  const st = personStmt(pid, m);
+  return `${shHead()}
+    <div class="sh-title">كشف حساب — ${esc(st.p.name)}${m ? ' · ' + mlbl(m) : ''}</div>
+    <div class="sh-meta">
+      <div><span>الصفة / Role</span><b>${esc(st.p.role || '')}</b></div>
+      <div><span>الفترة / Period</span><b>${esc(m ? mlbl(m) : 'كل الفترات')}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    <table class="sh-tbl">
+      <thead><tr><th style="width:6%">#</th><th style="width:12%">التاريخ<br>Date</th><th>البيان / Description</th><th style="width:12%">النوع</th><th style="width:14%">المعدة</th><th style="width:14%">المبلغ<br>Amount</th></tr></thead>
+      <tbody>${expRowsTable(st.exps) || '<tr><td class="c" colspan="6">مفيش مصروفات</td></tr>'}</tbody>
+    </table>
+    <div class="sh-tot"><table>
+      <tr><td>${st.p.drv ? 'مرتب السواق عن أيام الشهر / Driver days' : 'المرتب / Salary'}</td><td class="c num">${money(st.salary)}</td></tr>
+      <tr><td>مصروفات دفعها من جيبه / Paid out of pocket</td><td class="c num">${money(st.expTotal)}</td></tr>
+      <tr class="main"><td>المستحق / Total due</td><td class="c num">${money(st.due)}</td></tr>
+      <tr><td>المدفوع له / Paid to him</td><td class="c num">${money(st.paid)}</td></tr>
+      <tr class="sub"><td>المتبقي / Remaining</td><td class="c num">${money(st.rem)}</td></tr>
+    </table></div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+async function personPdf(pid) {
+  const p = personById(pid); if (!p) return;
+  toast('بنجهّز الـ PDF…');
+  let blob = null;
+  try { blob = await pdfFromInner(personSheetInner(pid)); } catch (e) { pdfFail(e); return; }
+  await sharePdfBlob(blob, 'كشف حساب - ' + String(p.name).replace(/[\\/:*?"<>|]/g, ' ') + (UI.expM ? ' - ' + UI.expM : '') + '.pdf', 'كشف حساب ' + p.name);
+}
+async function personXlsx(pid) {
+  const p = personById(pid); if (!p) return;
+  try {
+    toast('بنجهّز الإكسل…');
+    const st = personStmt(pid, UI.expM || '');
+    const sh1 = {
+      name: 'المصروفات', title: 'كشف حساب — ' + p.name, sub: UI.expM ? mlbl(UI.expM) : 'كل الفترات',
+      cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'البيان', w: 30 }, { h: 'النوع', w: 13 }, { h: 'المعدة', w: 18 }, { h: 'المبلغ', w: 15, t: 'm' }],
+      rows: st.exps.map(r => [r.d, r.t || '', expType(r), r.eq && eqById(r.eq) ? eqById(r.eq).name : '', (+r.a || 0)]),
+      sums: [4]
+    };
+    const sh2 = {
+      name: 'الإجماليات', title: 'إجماليات — ' + p.name, sub: UI.expM ? mlbl(UI.expM) : 'كل الفترات',
+      cols: [{ h: 'البند', w: 30 }, { h: 'المبلغ', w: 16, t: 'm' }],
+      rows: [[st.p.drv ? 'مرتب السواق (أيام الشهر)' : 'مرتب ثابت', st.salary], ['مصروفات دفعها', st.expTotal], ['المستحق', st.due], ['المدفوع له', st.paid], ['المتبقي', st.rem]],
+      sums: []
+    };
+    await shareBookXlsx(bookXlsx([sh1, sh2]), 'كشف حساب - ' + String(p.name).replace(/[\\/:*?"<>|]/g, ' ') + (UI.expM ? ' - ' + UI.expM : '') + '.xlsx', 'كشف حساب ' + p.name);
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
 /* ============ sheet / forms ============ */
 let SHEET = null;
 function fhtml(f, i) {
@@ -3758,6 +4044,7 @@ function render() {
     else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'quick') html = vQuick(p[1]);
+    else if (p[0] === 'exp') html = (p[1] === 'p' && p[2]) ? vExpPerson(p[2]) : vExp();
     else if (p[0] === 'rent') html = vRent(p[1]);
     else if (p[0] === 'debt') html = vDebt();
     else if (p[0] === 'eid') html = (p[1] === 'print') ? vEidPrint() : vEid();
