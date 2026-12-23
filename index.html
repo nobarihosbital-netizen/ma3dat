@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 91;
+const BUILD = 92;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -640,7 +640,7 @@ function vEqList() {
   <div class="card tight">
   ${eqs.map(e => { const s = stats(e.id); return `<div class="tile" style="cursor:default">
     <a class="nm" href="#/eq/${e.id}" style="text-decoration:none;color:inherit;flex:1">
-      <b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span></a>
+      <b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span>${eqOpenOf(e.id) ? `<span style="color:#b8873a;font-weight:700">رصيد افتتاحي حتى ${dmy(eqOpenOf(e.id).until)} · صافي ${money((+eqOpenOf(e.id).w || 0) - (+eqOpenOf(e.id).d || 0) - (+eqOpenOf(e.id).x || 0))}</span>` : ''}</a>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
       <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · ${pshare(s.net).map(x => esc(x.n.split(' ')[0]) + ' ' + money(x.a)).join(' · ')}</small></div>
       <span style="display:flex;gap:6px">
@@ -663,6 +663,7 @@ function vEqList() {
     </div></div>`; }).join('')}
   </div>
   <button class="btn" onclick="addEquipment()" style="margin-top:10px">+ إضافة معدة</button>
+  <button class="btn ghost" onclick="eqOpenImport()" style="margin-top:6px">استيراد أرصدة افتتاحية</button>
   <div style="height:8px"></div></div>` + nav('eq');
 }
 
@@ -873,7 +874,10 @@ function vCust() {
       <div class="g"><b>${esc(o.name)}</b><span>حتى ${dmy(o.until)} · ${o.inWorks === false ? 'مش جوه الأعمال الافتتاحية' : 'محسوب جوه الأعمال الافتتاحية'}${o.note ? ' · ' + esc(o.note) : ''}${paidOpen ? ' · محصل منها ' + money(paidOpen) : ''}</span></div>
       <div class="a num warn">${money(o.a)}</div></div>`; }).join('') : '<div class="empty">مفيش أرصدة افتتاحية للشركات</div>'}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق الافتتاحي</span><b class="num warn">${money(compOpenSum())}</b></div>
-    <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editCompOpen(null)">+ رصيد افتتاحي لشركة</button></div>
+    <div class="inline" style="padding:10px 12px">
+      <button class="btn ghost sm" onclick="editCompOpen(null)">+ رصيد افتتاحي لشركة</button>
+      <button class="btn ghost sm" onclick="eqOpenImport('co')">استيراد أرصدة افتتاحية للشركات</button>
+    </div>
   </div>
   <div class="sec">تحصيلات ودفعات</div>
   <div class="card tight">
@@ -4946,13 +4950,27 @@ function editCoTax(name) {
 }
 
 /* ---------- أرصدة افتتاحية للشركات ---------- */
+function nmNorm(s) {
+  return String(s == null ? '' : s).replace(/[\u0640\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+}
+function eqMatch(nm) {
+  const raw = String(nm || '').trim();
+  const list = DB.equipment.filter(e => e.mode === 'ledger');
+  const rn = nmNorm(raw);
+  if (!rn) return '';
+  const ex = list.find(e => nmNorm(e.name) === rn);
+  if (ex) return ex.id;
+  const cand = list.filter(e => nmNorm(e.name).indexOf(rn) >= 0 || rn.indexOf(nmNorm(e.name)) >= 0).sort((a, b) => String(b.name).length - String(a.name).length);
+  return cand.length ? cand[0].id : '';
+}
 function compOpenMatch(nm) {
   const raw = String(nm || '').trim();
   if (!raw) return '';
   const list = coList().concat((DB.compOpen || []).map(o => String(o.name || '').trim())).filter(Boolean);
-  const ex = list.find(n => n === raw);
+  const rn = nmNorm(raw);
+  const ex = list.find(n => nmNorm(n) === rn);
   if (ex) return ex;
-  const inside = list.filter(n => raw.indexOf(n) >= 0 || n.indexOf(raw) >= 0).sort((a, b) => b.length - a.length);
+  const inside = list.filter(n => nmNorm(n).indexOf(rn) >= 0 || rn.indexOf(nmNorm(n)) >= 0).sort((a, b) => b.length - a.length);
   return inside.length ? inside[0] : raw;
 }
 function editCompOpen(id, name) {
@@ -5000,20 +5018,20 @@ function eqOpenRow(id) {
     <div class="g"><b>أرصدة افتتاحية حتى ${dmy(o.until)}</b><span>أعمال ${money(o.w)} · سواقين ${money(o.d)} · مصروفات ${money(o.x)}</span></div>
     <div class="a num">${money((+o.w || 0) - (+o.d || 0) - (+o.x || 0))}<small>الصافي</small></div></div></div>`;
 }
-function eqOpenImport() {
+function eqOpenImport(kind) {
   closeSheet();
+  const coOnly = kind === 'co';
   const el = document.createElement('div');
   el.className = 'sheet'; el.id = 'sheet';
   el.innerHTML = `<div class="in" style="max-height:90vh;overflow:auto">
-    <h3>استيراد أرصدة افتتاحية</h3>
+    <h3>${coOnly ? 'استيراد أرصدة افتتاحية للشركات' : 'استيراد أرصدة افتتاحية'}</h3>
     <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-bottom:8px">
       سطر لكل معدة (٥ خانات):<br><b>اسم المعدة | حتى تاريخ | الأعمال | السواقين | المصروفات</b><br>
       <span dir="ltr">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280</span><br>
       وسطر لكل شركة (٣ خانات):<br><b>اسم الشركة | حتى تاريخ | المبلغ المستحق</b><br>
       <span dir="ltr">شركة الحمد | 2026-10-31 | 473700</span>
     </div>
-    <textarea id="eqoimp" style="width:100%;min-height:140px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px">ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280
-شركة الحمد — القطامية مصنع الأسمنت | 2026-10-31 | 473700</textarea>
+    <textarea id="eqoimp" style="width:100%;min-height:140px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px">${coOnly ? 'شركة الحمد — القطامية مصنع الأسمنت | 2026-10-31 | 473700' : 'ونش 55 طن | 2026-11-30 | 862000 | 134050 | 195280\nشركة الحمد — القطامية مصنع الأسمنت | 2026-10-31 | 473700'}</textarea>
     <div id="eqoimp_prev" style="margin-top:8px;font-size:12px"></div>
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="eqOpenImportPreview()">معاينة</button>
@@ -5032,8 +5050,7 @@ function eqOpenImportPreview() {
     if (!p[0]) return;
     if (p.length >= 5) {
       const nm = p[0];
-      const eq = DB.equipment.find(e => String(e.name).trim() === nm) || DB.equipment.find(e => String(e.name).indexOf(nm) >= 0 || nm.indexOf(String(e.name)) >= 0);
-      eqRows.push({ name: nm, eq: eq ? eq.id : '', until: p[1], w: n2(p[2]), d: n2(p[3]), x: n2(p[4]) });
+      eqRows.push({ name: nm, eq: eqMatch(nm), until: p[1], w: n2(p[2]), d: n2(p[3]), x: n2(p[4]) });
     } else if (p.length >= 3) {
       coRows.push({ name: p[0], co: compOpenMatch(p[0]), until: p[1], a: n2(p[2]) });
     }
@@ -5044,7 +5061,7 @@ function eqOpenImportPreview() {
   window.__eqOpenImp = { eq: eqRows, co: coRows };
   const line = (a, b) => `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed #dde5ef;padding:3px 0"><span>${a}</span><b class="num">${b}</b></div>`;
   box.innerHTML =
-    (eqRows.length ? `<div style="font-weight:800;margin-bottom:4px">معدات (${eqRows.length}):</div>` + eqRows.map(r => line(esc(r.name) + (r.eq ? '' : ' <b style="color:#b3261e">(مش موجودة في المعدات)</b>'), dmy(r.until) + ' · صافي ' + money(r.w - r.d - r.x))).join('') : '') +
+    (eqRows.length ? `<div style="font-weight:800;margin-bottom:4px">معدات (${eqRows.length}):</div>` + eqRows.map(r => line(esc(r.name) + (r.eq ? ' <span style="color:#1f7a4d">✓ ' + esc((eqById(r.eq) || {}).name || '') + '</span>' : ' <b style="color:#b3261e">(مش موجودة في المعدات)</b>'), dmy(r.until) + ' · صافي ' + money(r.w - r.d - r.x))).join('') : '') +
     (coRows.length ? `<div style="font-weight:800;margin:8px 0 4px">شركات (${coRows.length}) — مستحق مش إيراد:</div>` + coRows.map(r => line(esc(r.co), dmy(r.until) + ' · ' + money(r.a))).join('') : '');
   go.style.display = '';
 }
