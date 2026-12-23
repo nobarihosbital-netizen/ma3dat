@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 143;
+const BUILD = 144;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4398,6 +4398,97 @@ function inRep(d) {
   const s = String(d || '');
   return (!R.from || s >= R.from) && (!R.to || s <= R.to);
 }
+
+/* ---------- تقرير صافي الربح ---------- */
+function profitRows() {
+  const d = repData();
+  const rows = d.eqs.map(e => ({ name: e.name, w: e.w, drv: e.d, x: e.x, net: e.net, pct: e.w ? (e.net / e.w) * 100 : null }));
+  if (d.unlWork || d.unlDrv || d.unlExp) rows.push({ name: 'بدون معدة مرتبطة', w: d.unlWork, drv: d.unlDrv, x: d.unlExp, net: d.unlWork - d.unlDrv - d.unlExp, pct: d.unlWork ? ((d.unlWork - d.unlDrv - d.unlExp) / d.unlWork) * 100 : null });
+  const tot = { w: d.work, drv: d.drvSal + d.drvExp, x: d.exp, net: d.net };
+  tot.pct = tot.w ? (tot.net / tot.w) * 100 : null;
+  return { rows: rows, tot: tot, d: d };
+}
+function pctTxt(p) { return (p == null || isNaN(p)) ? '—' : (Math.round(p * 10) / 10) + '%'; }
+function profitInner() {
+  const p = profitRows(), d = p.d, R = d.R;
+  const rows = p.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="c num">${money(r.w)}</td><td class="c num">${money(r.drv)}</td><td class="c num">${money(r.x)}</td><td class="c num"><b>${money(r.net)}</b></td><td class="c num">${pctTxt(r.pct)}</td></tr>`).join('');
+  const tot = `<tr style="background:#eef3f9;font-weight:800"><td>الإجمالي</td><td class="c num">${money(p.tot.w)}</td><td class="c num">${money(p.tot.drv)}</td><td class="c num">${money(p.tot.x)}</td><td class="c num">${money(p.tot.net)}</td><td class="c num">${pctTxt(p.tot.pct)}</td></tr>`;
+  return `${shHead()}
+    <div class="sh-title">صافي الربح — ${esc(R.lbl)}</div>
+    <div class="sh-meta">
+      <div><span>من / From</span><b class="num">${dmy(R.from)}</b></div>
+      <div><span>لـ / To</span><b class="num">${dmy(R.to)}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    <div class="sh-sub">صافي الربح لكل معدة / Net profit by equipment</div>
+    <table class="sh-tbl"><thead><tr><th>المعدة</th><th>الأعمال</th><th>سواقين</th><th>مصروفات</th><th>صافي الربح</th><th>نسبة الربح</th></tr></thead>
+    <tbody>${rows || '<tr><td class="c" colspan="6">مفيش معدات</td></tr>'}${tot}</tbody></table>
+    <div class="sh-tot"><table>
+      <tr><td>الأعمال / Revenue</td><td class="c num">${money(d.work)}</td></tr>
+      <tr><td>مرتبات السواقين / Drivers pay</td><td class="c num">${money(d.drvSal)}</td></tr>
+      <tr><td>مصروفات دفعها السواقين / Driver expenses</td><td class="c num">${money(d.drvExp + (d.drvExpFromExp || 0))}</td></tr>
+      <tr><td>مصروفات المعدات / Equipment expenses</td><td class="c num">${money(d.expNoDrv == null ? d.exp : d.expNoDrv)}</td></tr>
+      <tr class="main"><td>صافي الربح / Net profit</td><td class="c num">${money(d.net)}</td></tr>
+      <tr><td>نسبة الربح من الأعمال / Margin</td><td class="c num">${pctTxt(p.tot.pct)}</td></tr>
+      ${d.preCount ? `<tr><td>حركات قبل الرصيد الافتتاحي (مش محسوبة)</td><td class="c num">${money(d.preNet)}</td></tr>` : ''}
+    </table></div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+function vProfit() {
+  const R = repRange();
+  const p = profitRows();
+  const chip = (k, l) => `<button class="${(UI.repRange || 'month') === k ? 'on' : ''}" onclick="UI.repRange='${k}';render()">${l}</button>`;
+  return hdr('صافي الربح', R.lbl, '#/rep') + `<div class="wrap">
+  <div class="tabs">${chip('year', 'السنة')}${chip('month', 'الشهر ده')}${chip('prev', 'الشهر اللي فات')}${chip('custom', 'من تاريخ لتاريخ')}</div>
+  ${(UI.repRange === 'custom') ? `<div class="card">
+    <div class="qbar2">
+      <div><label>من تاريخ</label>${date3Html('pf_f', UI.repFrom || R.from)}</div>
+      <div><label>لـ تاريخ</label>${date3Html('pf_t', UI.repTo || R.to)}</div>
+    </div>
+    <button class="btn" style="margin-top:8px" onclick="UI.repFrom=date3Read('pf_f');UI.repTo=date3Read('pf_t');render()">اعرض الفترة</button>
+  </div>` : ''}
+  <div class="card">
+    <div class="h"><span class="lbl">صافي الربح</span><span class="val num ${p.tot.net < 0 ? 'neg' : 'pos'}">${money(p.tot.net)}</span></div>
+    <div class="grid g3">
+      <div class="stat"><span class="k">الأعمال</span><span class="v num">${money(p.tot.w)}</span></div>
+      <div class="stat"><span class="k">سواقين</span><span class="v num">${money(p.tot.drv)}</span></div>
+      <div class="stat"><span class="k">مصروفات</span><span class="v num">${money(p.tot.x)}</span></div>
+    </div>
+    <div class="kv"><span>نسبة الربح من الأعمال</span><b class="num">${pctTxt(p.tot.pct)}</b></div>
+  </div>
+  <div class="sec">صافي الربح لكل معدة</div>
+  <div class="card tight"><table class="sh-tbl">
+    <thead><tr><th>المعدة</th><th>الأعمال</th><th>سواقين</th><th>مصروفات</th><th>صافي الربح</th><th>النسبة</th></tr></thead>
+    <tbody>
+      ${p.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="c num">${money(r.w)}</td><td class="c num">${money(r.drv)}</td><td class="c num">${money(r.x)}</td><td class="c num"><b>${money(r.net)}</b></td><td class="c num">${pctTxt(r.pct)}</td></tr>`).join('') || '<tr><td class="c" colspan="6">مفيش معدات</td></tr>'}
+      <tr style="background:#eef3f9;font-weight:800"><td>الإجمالي</td><td class="c num">${money(p.tot.w)}</td><td class="c num">${money(p.tot.drv)}</td><td class="c num">${money(p.tot.x)}</td><td class="c num">${money(p.tot.net)}</td><td class="c num">${pctTxt(p.tot.pct)}</td></tr>
+    </tbody></table></div>
+  <div class="inline" style="margin-top:10px">
+    <button class="btn" onclick="profitPdf()">معاينة وPDF</button>
+    <button class="btn ghost" onclick="profitXlsx()">إكسل</button>
+    <button class="btn ghost" onclick="location.hash='#/rep'">التقرير السنوي</button>
+  </div>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+async function profitPdf() {
+  const R = repRange();
+  await previewPdf('صافي الربح — ' + R.lbl, profitInner(), 'صافي الربح - ' + String(R.from) + ' لـ ' + String(R.to) + '.pdf');
+}
+function profitXlsx() {
+  try {
+    const p = profitRows(), R = p.d.R;
+    const s1 = {
+      name: 'صافي الربح', title: 'صافي الربح — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to),
+      cols: [{ h: 'المعدة', w: 28 }, { h: 'الأعمال', w: 15, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'صافي الربح', w: 16, t: 'm' }, { h: 'نسبة الربح', w: 12, t: 'n' }],
+      rows: p.rows.map(r => [r.name, r.w, r.drv, r.x, r.net, (r.pct == null ? '' : Math.round(r.pct * 10) / 10) / 100])
+        .concat([['الإجمالي', p.tot.w, p.tot.drv, p.tot.x, p.tot.net, (p.tot.pct == null ? '' : Math.round(p.tot.pct * 10) / 10) / 100]]),
+      sums: [1, 2, 3, 4]
+    };
+    previewBook('صافي الربح — ' + R.lbl, [s1], 'صافي الربح - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
 function repData() {
   const R = repRange();
   const preRow = r => !!(r.eq && isPre(r.d, eqCut(r.eq)));
@@ -4562,6 +4653,7 @@ function vRep() {
   <div class="inline" style="margin-top:10px">
     <button class="btn" onclick="repPdf()">معاينة وPDF</button>
     <button class="btn ghost" onclick="repXlsx()">إكسل</button>
+    <button class="btn ghost" onclick="location.hash='#/profit'">صافي الربح</button>
   </div>
   <div style="height:8px"></div></div>` + nav('more');
 }
@@ -6310,6 +6402,7 @@ function render() {
     else if (p[0] === 'inv') html = vInv();
     else if (p[0] === 'cos') html = (p[1] === 'fix') ? vCosFix() : vCos();
     else if (p[0] === 'openfix') html = vOpenFix();
+    else if (p[0] === 'profit') html = vProfit();
     else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'quick') html = vQuick(p[1]);
