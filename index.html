@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 52;
+const BUILD = 53;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -1494,12 +1494,19 @@ function downloadQ(name, blob) {
     toast('اتنزّل: ' + name);
   } catch (e) { toast('المتصفح منع التنزيل'); }
 }
+function quotePreviewRows(q) {
+  const nm = 'Quotation_' + String(q.no || q.d || '').replace(/[^\w\u0600-\u06FF\-]/g, '-') + '.xlsx';
+  const cols = [{ h: 'البند / Description' }, { h: 'الكمية' }, { h: 'السعر' }, { h: 'الإجمالي' }];
+  const rows = (q.items || []).filter(it => String(it.desc || '').trim() || Number(it.rate) > 0)
+    .map(it => [it.desc || '', it.qty || 0, it.rate || 0, (it.qty || 0) * (it.rate || 0)]);
+  const title = 'عرض سعر' + (q.company ? ' — ' + q.company : (q.client ? ' — ' + q.client : ''));
+  previewRows(title, cols, rows, nm, async () => quoteXlsx(q));
+}
 function saveQuoteXlsx(id) {
   const q = quotes().find(x => x.id === id);
   if (!q) return;
   saveQuote(id);
-  const nm = 'Quotation_' + String(q.no || q.d || '').replace(/[^\w\u0600-\u06FF\-]/g, '-') + '.xlsx';
-  downloadQ(nm, new Blob([quoteXlsx(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  quotePreviewRows(q);
 }
 function saveQuotePdf(id) {
   const q = quotes().find(x => x.id === id);
@@ -1522,18 +1529,7 @@ async function shareQuote(id) {
   const q = quotes().find(x => x.id === id);
   if (!q) return;
   saveQuote(id);
-  const nm = 'Quotation_' + String(q.no || q.d || '').replace(/[^\w\u0600-\u06FF\-]/g, '-') + '.xlsx';
-  const title = 'عرض سعر' + (q.company ? ' — ' + q.company : (q.client ? ' — ' + q.client : ''));
-  let file = null;
-  try { file = new File([quoteXlsx(q)], nm, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); } catch (e) { file = null; }
-  try {
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: title });
-      return;
-    }
-    if (navigator.share) { await navigator.share({ title: title, text: title }); return; }
-  } catch (e) { return; }
-  downloadQ(nm, new Blob([quoteXlsx(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  quotePreviewRows(q);
 }
 
 /* ============ حساب عيد: ملف إكسل ============ */
