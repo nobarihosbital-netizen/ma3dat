@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 149;
+const BUILD = 150;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -654,7 +654,11 @@ function vHome() {
       <div class="nm"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${money(c.billed)}</span></div>
       <div class="amt num ${c.rem < 0 ? 'neg' : ''}">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
   </div>
-  <button class="btn ghost" onclick="location.hash='#/rep'" style="margin-bottom:8px">تقرير (شهري · سنوي · فترة)</button>
+  <div class="sec">التقارير</div>
+  <div class="card tight">
+    <a class="row" href="#/daily"><div class="g"><b>تقرير يومي</b><span>اللي لينا بره الشركات والفواتير · واللي علينا</span></div><div class="a num pos">›</div></a>
+    <a class="row" href="#/profit"><div class="g"><b>تقرير صافي الربح</b><span>من تاريخ لتاريخ · لكل معدة والإجمالي</span></div><div class="a num pos">›</div></a>
+  </div>
   <div class="sec">نظرة سريعة</div>
   <div class="card tight">
     <a class="row" href="#/inv"><div class="g"><b>فواتير لم تسدد</b><span>${unpaid.length} ${pl(unpaid.length, ['فاتورة', 'فاتورتين', 'فواتير', 'فاتورة'])}</span></div><div class="a num warn">${money(unpaidSum)}</div></a>
@@ -4439,6 +4443,38 @@ function curStatusHtml() {
     <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">صافي الوضع الحالي = لينا − علينا</span><b class="num" style="font-size:15px">${money(c.net)}</b></div>
   </div>`;
 }
+/* ---------- التقرير اليومي ---------- */
+function vDaily() {
+  const c = currentStatus();
+  const t = today();
+  const moves = (DB.ledger || []).filter(r => String(r.d || '') === t);
+  const cols = (DB.collections || []).filter(x => String(x.d || '') === t);
+  const invs = (DB.invoices || []).filter(i => String(i.d || '') === t);
+  const line = r => `<div class="row"><div class="g"><b>${esc(r.who || r.t || 'حركة')}</b><span>${esc((eqById(r.eq) || {}).name || 'بدون معدة')} · ${esc(r.t || '')}</span></div><div class="a num">${money(r.a)}</div></div>`;
+  return hdr('تقرير يومي', dmy(t), '#/') + `<div class="wrap">
+  <div class="card">
+    <div class="h"><span class="lbl">فلوس لينا بره</span><span class="val num pos">${money(c.ours)}</span></div>
+    ${c.coDueRows.map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· متبقي ${esc(x.name)}</span><span class="num">${money(x.rem)}</span></div>`).join('')}
+    ${c.unpaidOutside.map(i => `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· فاتورة ${esc(i.co)} ${dmy(i.d)}</span><span class="num">${money(invTotal(i).gross)}</span></div>`).join('')}
+    <div class="kv" style="border-top:1px solid var(--line);margin-top:6px"><span>فلوس علينا</span><b class="num ${c.onUs > 0 ? 'warn' : 'pos'}">${money(c.onUs)}</b></div>
+    ${c.debts ? `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· ديون مفتوحة (${c.debtsOpen.length})</span><span class="num">${money(c.debts)}</span></div>` : ''}
+    ${c.taxDue ? `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· ضرائب مستحقة</span><span class="num">${money(c.taxDue)}</span></div>` : ''}
+    ${(!c.debts && !c.taxDue) ? '<div style="font-size:12px;color:#5a6b80;padding:1px 14px">مفيش مستحقات مسجلة علينا</div>' : ''}
+    <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">صافي الوضع الحالي = لينا − علينا</span><b class="num" style="font-size:15px">${money(c.net)}</b></div>
+  </div>
+  <div class="sec">حركة النهارده — ${dmy(t)}</div>
+  <div class="card tight">
+    ${(moves.length ? moves.map(line).join('') : '')}
+    ${cols.map(x => `<div class="row"><div class="g"><b>${esc(x.cust || 'تحصيل')}</b><span>تحصيل من شركة</span></div><div class="a num pos">${money(x.a)}</div></div>`).join('')}
+    ${invs.map(i => `<div class="row"><div class="g"><b>فاتورة ${esc(i.co)}</b><span>فاتورة ضريبية</span></div><div class="a num">${money(invTotal(i).gross)}</div></div>`).join('')}
+    ${(!moves.length && !cols.length && !invs.length) ? '<div class="empty">مفيش حركات مسجلة النهارده</div>' : ''}
+  </div>
+  <div class="inline" style="margin-top:10px">
+    <button class="btn" onclick="location.hash='#/profit'">تقرير صافي الربح</button>
+    <button class="btn ghost" onclick="location.hash='#/rep'">التقرير الكامل</button>
+  </div>
+  <div style="height:8px"></div></div>` + nav('home');
+}
 /* ---------- تقرير صافي الربح (إجمالي: افتتاحي + حركة الفترة) ---------- */
 function profitCols() {
   const d = repData();
@@ -6491,6 +6527,7 @@ function render() {
     else if (p[0] === 'cos') html = (p[1] === 'fix') ? vCosFix() : vCos();
     else if (p[0] === 'openfix') html = vOpenFix();
     else if (p[0] === 'profit') html = vProfit();
+    else if (p[0] === 'daily') html = vDaily();
     else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'quick') html = vQuick(p[1]);
