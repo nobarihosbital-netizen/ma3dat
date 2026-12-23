@@ -243,7 +243,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 38;
+const BUILD = 39;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -2080,17 +2080,17 @@ function sxStyles() {
     xf(0, 3, 2, 1, 'center', 1),                                          // 3 header
     xf(0, 0, 0, 1, 'right', 1),                                           // 4 text
     xf(3, 0, 0, 1, 'center'),                                             // 5 money
-    xf(14, 0, 0, 1, 'center'),                                            // 6 date
+    xf(164, 0, 0, 1, 'center'),                                           // 6 date
     xf(0, 4, 0, 1, 'right'),                                              // 7 total label
     xf(3, 4, 0, 1, 'center'),                                             // 8 total money
     xf(0, 0, 3, 1, 'right', 1),                                           // 9 zebra text
     xf(3, 0, 3, 1, 'center'),                                             // 10 zebra money
-    xf(14, 0, 3, 1, 'center'),                                            // 11 zebra date
+    xf(164, 0, 3, 1, 'center'),                                           // 11 zebra date
     xf(0, 4, 0, 0, 'center'),                                             // 12 sheet title
     xf(0, 5, 0, 0, 'right')                                               // 13 bold right
   ];
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
 function sxSheetXml(sh) {
   const nCols = sh.cols.length, lastCol = qCol(nCols - 1);
@@ -2170,7 +2170,7 @@ function sysSheets() {
     sums: [1, 2, 3, 4]
   });
   const kAr = k => ({ work: 'شغل', driver: 'سائق', expense: 'مصروف' }[k] || k || '');
-  const led = DB.ledger.slice().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
+  const led = DB.ledger.slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
   S.push({
     name: 'الحركات', title: 'حركات المعدات', sub: 'كل الحركات',
     cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'المعدة', w: 22 }, { h: 'النوع', w: 11 }, { h: 'الجهة', w: 20 }, { h: 'البيان', w: 26 }, { h: 'المبلغ', w: 15, t: 'm' }],
@@ -2189,6 +2189,17 @@ function sysSheets() {
     cols: [{ h: 'السائق', w: 22 }, { h: 'اليومية', w: 13, t: 'm' }, { h: 'سعر الساعة', w: 13, t: 'm' }, { h: 'المستحق', w: 15, t: 'm' }, { h: 'المدفوع', w: 15, t: 'm' }, { h: 'المتبقي', w: 15, t: 'm' }],
     rows: DB.drivers.map(d => { const due = drvDue(d.id), paid = drvPaid(d.id); return [d.name, (+d.daily || 0), (+d.otRate || 0), due, paid, due - paid]; }),
     sums: [3, 4, 5]
+  });
+  const dName = id => ((DB.drivers.find(d => d.id === id) || {}).name || '');
+  const dls = DB.driverLines.slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
+  S.push({
+    name: 'حركات السواقين', title: 'حركات السواقين', sub: 'اليوميات والساعات والدفعات',
+    cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'السائق', w: 20 }, { h: 'النوع', w: 10 }, { h: 'الساعات', w: 10, t: 'n' }, { h: 'إضافي', w: 10, t: 'n' }, { h: 'سعر الساعة', w: 13, t: 'm' }, { h: 'اليومية', w: 13, t: 'm' }, { h: 'المستحق', w: 14, t: 'm' }, { h: 'المدفوع', w: 14, t: 'm' }],
+    rows: dls.map(l => {
+      const pay = l.k === 'pay';
+      return [l.d || '', dName(l.drv), pay ? 'دفعة' : 'يوم', (+l.h || 0), (+l.ot || 0), (+l.r || 0), (+l.daily || 0), pay ? 0 : ((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)), pay ? (+l.daily || 0) : 0];
+    }),
+    sums: [7, 8]
   });
   const cr = custRows();
   S.push({
