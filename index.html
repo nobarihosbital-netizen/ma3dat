@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 145;
+const BUILD = 146;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4420,6 +4420,12 @@ function profitCols() {
     net: cols.reduce((a, c) => a + c.net, 0)
   };
   const shares = pshare(tot.net);
+  /* توزيع صحيح بدون كسور: الباقي بيتحط على آخر شريك عشان المجموع يساوي الصافي بالظبط */
+  let acc = 0;
+  shares.forEach((sh, i) => {
+    if (i === shares.length - 1) { sh.a = tot.net - acc; }
+    else { sh.a = Math.floor(sh.a); acc += sh.a; }
+  });
   return { cols: cols, tot: tot, shares: shares, d: d };
 }
 function pctTxt(p) { return (p == null || isNaN(p)) ? '—' : (Math.round(p * 10) / 10) + '%'; }
