@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 42;
+const BUILD = 43;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -309,16 +309,19 @@ function toast(msg) {
 /* ============ data ============ */
 const eqById = id => DB.equipment.find(e => e.id === id);
 const ledgerOf = id => DB.ledger.filter(r => r.eq === id);
+const dlOf = id => DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k));
 const stats = id => {
   const rows = ledgerOf(id);
-  const w = rows.filter(r => r.k === 'work').reduce((s, r) => s + r.a, 0);
-  const d = rows.filter(r => r.k === 'driver').reduce((s, r) => s + r.a, 0);
-  const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + r.a, 0);
-  return { w, d, x, net: w - d - x };
+  const w = rows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
+  const dm = rows.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
+  const dl = dlOf(id).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0);
+  const d = dl + dm;
+  const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0);
+  return { w, d, dl, dm, x, net: w - d - x };
 };
 const eqTotal = () => {
   const ids = DB.equipment.filter(e => e.mode === 'ledger').map(e => e.id);
-  return ids.reduce((a, id) => { const s = stats(id); a.w += s.w; a.d += s.d; a.x += s.x; a.net += s.net; return a; }, { w: 0, d: 0, x: 0, net: 0 });
+  return ids.reduce((a, id) => { const s = stats(id); a.w += s.w; a.d += s.d; a.dl += s.dl; a.dm += s.dm; a.x += s.x; a.net += s.net; return a; }, { w: 0, d: 0, dl: 0, dm: 0, x: 0, net: 0 });
 };
 const invTotal = inv => {
   const vat = inv.taxed ? inv.amt * 0.14 : 0;
@@ -525,7 +528,8 @@ function vEq(id) {
       <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(s.x)}</span></div>
       <div class="stat"><span class="k">نصيب الشريك</span><span class="v num">${money(s.net * (e.share || 50) / 100)}</span></div>
     </div>
-    ${expByType(id).length ? `<div style="font-size:11.5px;color:var(--mut);margin-top:8px">${expByType(id).map(b => esc(b[0]) + ' ' + money(b[1])).join(' · ')}</div>` : ''}
+    <div style="font-size:11.5px;color:var(--mut);margin-top:8px">السائق: أيام مسجلة ${money(s.dl)}${s.dm ? ' · حركات يدوية ' + money(s.dm) : ''} — السلف مش بتتخصم من المعدة</div>
+    ${expByType(id).length ? `<div style="font-size:11.5px;color:var(--mut);margin-top:4px">${expByType(id).map(b => esc(b[0]) + ' ' + money(b[1])).join(' · ')}</div>` : ''}
     <div class="inline" style="margin-top:10px">
       <button class="btn ghost sm" onclick="editExpense(null,'${id}')">+ مصروف</button>
       <button class="btn ghost sm" onclick="eqPdf('${id}')">كشف حساب PDF</button>
@@ -538,6 +542,16 @@ function vEq(id) {
       <div class="g"><b>${esc(c.name)}</b><span>على المعدة دي ${money(c.onEq)}</span></div>
       <div class="a num ${c.remaining > 0 ? 'warn' : 'pos'}">${money(c.remaining)}</div></a>`).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المتبقي على الشركات</span><b class="num warn">${money(cs.reduce((a, c) => a + c.remaining, 0))}</b></div>
+  </div>` : ''; })()}
+  ${(() => { const dl = dlOf(id); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
+  <div class="card tight">
+    ${dl.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => {
+      const nm = (DB.drivers.find(x => x.id === l.drv) || {}).name || '';
+      return `<div class="row" onclick="editDLine('${l.id}')">
+        <div class="g"><b>${esc(nm)}</b><span>${dmy(l.d)}${l.from && l.to ? ' · ' + l.from + ' – ' + l.to : ''}${(+l.ot || 0) ? ' · ' + money(l.ot) + ' س إضافي' : ''}</span></div>
+        <div class="a num">${money((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</div></div>`;
+    }).join('')}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي مرتبات الأيام</span><b class="num">${money(s.dl)}</b></div>
   </div>` : ''; })()}
   <div class="tabs">
     ${[['all', 'الكل'], ['work', 'أعمال'], ['driver', 'سائق'], ['expense', 'مصروفات']].map(it =>
@@ -2226,9 +2240,9 @@ function sysSheets() {
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   S.push({
     name: 'المعدات', title: 'المعدات', sub: 'صافي كل معدة',
-    cols: [{ h: 'المعدة / Equipment', w: 26 }, { h: 'أعمال', w: 15, t: 'm' }, { h: 'سائق', w: 15, t: 'm' }, { h: 'مصروف', w: 15, t: 'm' }, { h: 'الصافي', w: 15, t: 'm' }, { h: 'نصيب الشريك %', w: 13, t: 'n' }],
-    rows: eqs.map(e => { const s = stats(e.id); return [e.name, s.w, s.d, s.x, s.net, (e.share || 50)]; }),
-    sums: [1, 2, 3, 4]
+    cols: [{ h: 'المعدة / Equipment', w: 26 }, { h: 'أعمال', w: 15, t: 'm' }, { h: 'سواقين (أيام مسجلة)', w: 18, t: 'm' }, { h: 'سائق يدوي', w: 14, t: 'm' }, { h: 'مصروف', w: 15, t: 'm' }, { h: 'الصافي', w: 15, t: 'm' }, { h: 'نصيب الشريك %', w: 13, t: 'n' }],
+    rows: eqs.map(e => { const s = stats(e.id); return [e.name, s.w, s.dl, s.dm, s.x, s.net, (e.share || 50)]; }),
+    sums: [1, 2, 3, 4, 5]
   });
   const expTypes = ['سولار', 'سواق', 'صيانة', 'قطع غيار', 'غير ذلك'];
   S.push({
@@ -2630,11 +2644,13 @@ function eqSheetInner(id) {
     <div class="sh-tot">
       <table>
         <tr class="main"><td>إجمالي الأعمال / Total Work</td><td class="c num">${money(s.w)}</td></tr>
-        <tr><td>السائق / Driver</td><td class="c num">${money(s.d)}</td></tr>
+        <tr><td>مرتبات السواقين — أيام مسجلة / Driver Days</td><td class="c num">${money(s.dl)}</td></tr>
+        <tr><td>سائق — حركات يدوية / Manual</td><td class="c num">${money(s.dm)}</td></tr>
         ${by.map(b => `<tr><td>مصروف · ${esc(b[0])} / Expense</td><td class="c num">${money(b[1])}</td></tr>`).join('')}
         <tr><td>إجمالي المصروفات / Total Expenses</td><td class="c num">${money(s.x)}</td></tr>
         <tr class="sub"><td>الصافي / Net</td><td class="c num">${money(s.net)}</td></tr>
         <tr><td>نصيب الشريك ${(e.share || 50)}% / Partner Share</td><td class="c num">${money(s.net * (e.share || 50) / 100)}</td></tr>
+        <tr><td style="font-size:8pt;color:#66757f">السلف والمدفوعات بتتخصم من حساب السواق بس — مش من تكلفة المعدة</td><td class="c num"></td></tr>
       </table>
     </div>
     ${shSign()}
