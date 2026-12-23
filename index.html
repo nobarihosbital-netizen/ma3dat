@@ -242,7 +242,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 32;
+const BUILD = 33;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -1363,7 +1363,51 @@ async function shareQuote(id) {
 }
 
 /* ============ حساب عيد: ملف إكسل ============ */
-function eidXlsx(rows, t, per) {
+function pngFromCanvas(cv) {
+  const d = cv.toDataURL('image/png');
+  const b = atob(d.split(',')[1]);
+  const u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return { bytes: u, w: cv.width, h: cv.height };
+}
+async function sigPng() {
+  const sig = (qDef().sig) || {};
+  try {
+    if (sig.img) {
+      const im = new Image();
+      await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = sig.img; });
+      const sc = 3, cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.naturalWidth * sc));
+      cv.height = Math.max(1, Math.round(im.naturalHeight * sc));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      return pngFromCanvas(cv);
+    }
+    const name = sig.name || 'Eid Basyouny';
+    try { if (document.fonts && document.fonts.load) await document.fonts.load('40px SigScript'); } catch (e) {}
+    const fs = 40, sc = 3;
+    const m = document.createElement('canvas').getContext('2d');
+    m.font = fs + 'px SigScript, cursive';
+    const tw = Math.max(40, Math.ceil(m.measureText(name).width));
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((tw + 24) * sc);
+    cv.height = Math.ceil((fs * 1.6 + 18) * sc);
+    const cx = cv.getContext('2d');
+    cx.scale(sc, sc);
+    cx.translate(10, fs * 1.35);
+    cx.rotate(-3 * Math.PI / 180);
+    cx.font = fs + 'px SigScript, cursive';
+    cx.fillStyle = '#1b3f6e';
+    cx.textBaseline = 'alphabetic';
+    cx.fillText(name, 0, 0);
+    return pngFromCanvas(cv);
+  } catch (e) { return null; }
+}
+async function eidXlsxBlob(rows, t, per) {
+  let pic = null;
+  try { pic = await sigPng(); } catch (e) { pic = null; }
+  return eidXlsx(rows, t, per, pic);
+}
+function eidXlsx(rows, t, per, sigPic) {
   const enc = new TextEncoder();
   const sig = (qDef().sig) || {};
   const R = [], merges = [];
@@ -1388,18 +1432,21 @@ function eidXlsx(rows, t, per) {
   push();
   push();
   push([{ v: 'التوقيع والاعتماد / Authorized Signature', s: 6 }], true);
-  push([{ v: sig.name || 'Eid Basyouny', s: 0 }], true, 22);
+  const sigRowNo = R.length + 1;
+  push([{ v: '', s: 0 }], true, sigPic ? 40 : 22);
+  push([{ v: sig.name || 'Eid Basyouny', s: 16 }], true, 18);
   push([{ v: 'Trust Contracting', s: 3 }], true);
-  push([{ v: sig.phones || '', s: 7 }], true);
+  push([{ v: sig.phones || '', s: 3 }], true);
   push([{ v: sig.mails || '', s: 3 }], true);
   push();
   push([{ v: 'محمد سيد عبدالسلام — محاسب — 01111408856', s: 5 }], true, 18);
 
+  const hasLogo = !!LOGO_B64, hasSig = !!(sigPic && sigPic.bytes && sigPic.bytes.length), hasDraw = hasLogo || hasSig;
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:D${R.length}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="48" customWidth="1"/><col min="3" max="3" width="20" customWidth="1"/><col min="4" max="4" width="20" customWidth="1"/></cols><sheetData>${R.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${LOGO_B64 ? '<drawing r:id="rId1"/>' : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:D${R.length}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="48" customWidth="1"/><col min="3" max="3" width="20" customWidth="1"/><col min="4" max="4" width="20" customWidth="1"/></cols><sheetData>${R.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${hasDraw ? '<drawing r:id="rId1"/>' : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="9"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF66757F"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF66757F"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><b/><sz val="9"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF12202B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF14284B"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14284B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D4DD"/></left><right style="thin"><color rgb="FFC9D4DD"/></right><top style="thin"><color rgb="FFC9D4DD"/></top><bottom style="thin"><color rgb="FFC9D4DD"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="7" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="3" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="8" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="3" fontId="8" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="9"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF66757F"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF66757F"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><b/><sz val="9"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF12202B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF14284B"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14284B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D4DD"/></left><right style="thin"><color rgb="FFC9D4DD"/></right><top style="thin"><color rgb="FFC9D4DD"/></top><bottom style="thin"><color rgb="FFC9D4DD"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="17"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="7" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="3" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="8" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="3" fontId="8" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
   const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
@@ -1418,19 +1465,33 @@ function eidXlsx(rows, t, per) {
     { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) }
   ];
   let cts = ct;
-  if (LOGO_B64) {
-    const bin = atob(LOGO_B64), png = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) png[i] = bin.charCodeAt(i);
-    const cx = 2520000, cy = 792000;
-    const draw = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
-    const drawRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>`;
+  if (hasDraw) {
+    let drawBody = '', relBody = '', imgIdx = 0;
+    if (hasLogo) {
+      const bin = atob(LOGO_B64), png = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) png[i] = bin.charCodeAt(i);
+      parts.push({ name: 'xl/media/image1.png', data: png });
+      imgIdx = 1;
+      const cx = 2520000, cy = 792000;
+      drawBody += `<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+      relBody += `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>`;
+    }
+    if (hasSig) {
+      const n = imgIdx + 1;
+      const hEmu = 411480;
+      const wEmu = Math.max(600000, Math.round(hEmu * (sigPic.w / sigPic.h)));
+      parts.push({ name: 'xl/media/image' + n + '.png', data: sigPic.bytes });
+      drawBody += `<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>150000</xdr:colOff><xdr:row>${sigRowNo - 1}</xdr:row><xdr:rowOff>15000</xdr:rowOff></xdr:from><xdr:ext cx="${wEmu}" cy="${hEmu}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Signature"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${n}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${wEmu}" cy="${hEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+      relBody += `<Relationship Id="rId${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${n}.png"/>`;
+    }
+    const drawXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${drawBody}</xdr:wsDr>`;
+    const drawRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relBody}</Relationships>`;
     const sheetRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`;
-    parts.push({ name: 'xl/media/image1.png', data: png });
-    parts.push({ name: 'xl/drawings/drawing1.xml', data: enc.encode(draw) });
-    parts.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: enc.encode(drawRels) });
+    parts.push({ name: 'xl/drawings/drawing1.xml', data: enc.encode(drawXml) });
+    parts.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: enc.encode(drawRelsXml) });
     parts.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: enc.encode(sheetRels) });
     cts = ct.replace('</Types>', '<Default Extension="png" ContentType="image/png"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>');
   }
@@ -1443,11 +1504,13 @@ async function eidXls() {
   const nm = 'Abu-Geil_' + eidFileTag() + '.xlsx';
   const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   let file = null;
-  try { file = new File([eidXlsx(rows, t, per)], nm, { type: mime }); } catch (e) { file = null; }
+  let bytes = null;
+  try { bytes = await eidXlsxBlob(rows, t, per); } catch (e) { bytes = null; }
+  try { file = new File([bytes || eidXlsx(rows, t, per)], nm, { type: mime }); } catch (e) { file = null; }
   try {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'حساب عيد' }); return; }
   } catch (e) { return; }
-  downloadQ(nm, new Blob([eidXlsx(rows, t, per)], { type: mime }));
+  downloadQ(nm, new Blob([bytes || eidXlsx(rows, t, per)], { type: mime }));
 }
 
 /* ============ quotation sheet v2 (company-grade layout) ============ */
@@ -2218,10 +2281,13 @@ function exportCsv(kind) {
     rows = [['النوع', 'الشركة', 'الرقم الضريبي', 'التاريخ', 'المبلغ', 'ضريبة', 'خصم', 'الإجمالي', 'التكلفة', 'الصافي', 'الحالة']];
     DB.invoices.forEach(i => { const t = invTotal(i); rows.push([i.taxed ? 'بضريبة' : 'بدون', i.co, i.taxNo, i.d, i.amt, t.vat, t.wh, t.gross, t.costs, t.net, i.st === 'paid' ? 'خالص' : 'لم تسدد']); });
   } else if (kind === 'eid') {
-    rows = [['اليوم', 'البيان', 'طالع ل ابو جيل', 'الواصل ل عيد']];
-    (DB.eid || []).forEach(r => rows.push([r.d, r.t, r.out, r.in]));
-    const t = eidSums();
+    const sel = eidRows().sort((a, b) => (a.d || '').localeCompare(b.d || ''));
+    const per = eidPeriod();
+    rows = [['حساب عيد — الفترة', per || 'كل الفترة'], ['اليوم', 'البيان', 'طالع ل ابو جيل', 'الواصل ل عيد']];
+    sel.forEach(r => rows.push([r.d, r.t, r.out, r.in]));
+    const t = eidSums(sel);
     rows.push(['الإجمالي', '', t.out, t.inn]);
+    rows.push(['الغرق', '', t.diff, '']);
   } else {
     rows = [['السواق', 'التاريخ', 'النوع', 'اليومية', 'ساعات إضافي', 'سعر الساعة', 'الإجمالي', 'ملاحظة']];
     DB.driverLines.forEach(l => { const d = DB.drivers.find(x => x.id === l.drv) || {}; rows.push([d.name, l.d, l.k, l.daily, l.ot, l.r, l.k === 'pay' ? -l.daily : l.daily + l.ot * l.r, l.t]); });
