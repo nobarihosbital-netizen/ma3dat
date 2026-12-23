@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 154;
+const BUILD = 155;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4531,6 +4531,24 @@ function dayMoves(d0) {
   });
   (DB.invoices || []).filter(i => String(i.d || '') === t).forEach(i => {
     out.push({ kind: 'فاتورة', who: i.co || '', eq: '', desc: 'فاتورة ضريبية', a: invTotal(i).gross });
+  });
+  (DB.purchases || []).filter(x => String(x.d || '') === t).forEach(x => {
+    out.push({ kind: 'فاتورة مشتريات', who: x.co || '', eq: '', desc: 'ضريبة مدخلات ' + money(+x.vat || 0), a: +x.amt || 0 });
+  });
+  (DB.rentals || []).forEach(r => {
+    const units = r.units || [];
+    (r.days || []).filter(dd => String(dd.d || '') === t).forEach(dd => {
+      const amt = (dd.q || []).reduce((s2, q, i) => s2 + (+q || 0) * (+((units[i] || {}).rate) || 0), 0);
+      out.push({ kind: 'إيجار يومي', who: r.cust || '', eq: '', desc: 'إيجار', a: amt });
+    });
+  });
+  (DB.debts || []).filter(x => String(x.d || '') === t).forEach(x => {
+    out.push({ kind: 'مديونية', who: x.n || x.name || '', eq: '', desc: x.st === 'open' ? 'مفتوحة' : 'مسددة', a: +x.a || 0 });
+  });
+  (DB.taxMonths || []).forEach(r => {
+    (r.pays || []).filter(pp => String(pp.d || '') === t).forEach(pp => {
+      out.push({ kind: 'سداد ضريبة', who: mlbl(r.m), eq: '', desc: pp.t || '', a: +pp.a || 0 });
+    });
   });
   return out;
 }
