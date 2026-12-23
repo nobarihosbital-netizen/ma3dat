@@ -228,7 +228,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 12;
+const BUILD = 13;
 let DB = null, memOnly = false;
 
 function load() {
@@ -316,7 +316,7 @@ function nav(active) {
     ['#/', '⌂', 'الرئيسية', 'home'],
     ['#/eq', '▤', 'المعدات', 'eq'],
     ['#/inv', '▦', 'الفواتير', 'inv'],
-    ['#/drv', '◍', 'السواقين', 'drv'],
+    ['#/quote', '🧾', 'عرض سعر', 'quote'],
     ['#/more', '⋯', 'المزيد', 'more']
   ];
   return `<nav>${items.map(it => `<a href="${it[0]}" class="${active === it[3] ? 'on' : ''}"><span class="ic">${it[1]}</span>${it[2]}</a>`).join('')}</nav>`;
@@ -715,7 +715,7 @@ function vMonth() {
 
 function vMore() {
   const items = [
-    ['#/quote', 'عرض سعر', 'اعمل عرض سعر واطبعه PDF'],
+    ['#/drv', 'السواقين', 'المستحق والمدفوع لكل سايق'],
     ['#/cust', 'العملاء', 'المحتسب والمحصل لكل عميل'],
     ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
     ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
@@ -800,7 +800,7 @@ function vQuoteList() {
     <div class="amt num">${money(qTotal(q))}<small>الإجمالي</small></div></a>`).join('')}</div>`
       : '<div class="card"><div class="empty">مفيش عروض محفوظة بعد</div></div>'}
   <button class="btn" onclick="newQuote()">+ عرض سعر جديد</button>
-  <div style="height:8px"></div></div>` + nav('more');
+  <div style="height:8px"></div></div>` + nav('quote');
 }
 
 function vQuote(id) {
@@ -872,7 +872,7 @@ function vQuote(id) {
   </div>
   <button class="btn ghost" style="margin-top:8px" onclick="location.hash='#/quote/${q.id}/print'">معاينة العرض</button>
   <button class="btn danger" style="margin-top:8px" onclick="delQuote('${q.id}')">حذف العرض</button>
-  <div style="height:8px"></div></div>` + nav('more');
+  <div style="height:8px"></div></div>` + nav('quote');
 }
 
 function vQuotePrint(id) {
