@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 104;
+const BUILD = 105;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -804,6 +804,7 @@ function vEq(id) {
           <div style="width:4px;height:26px;border-radius:3px;background:${KIND[r.k][1]}"></div>
           <div class="g"><b style="font-weight:600">${esc(r.k === 'work' ? (r.who || 'بدون عميل') : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
             <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}${isPre(r.d, eqCut(id)) ? ' · <b style="color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</b>' : ''}</span></div>
+          <button class="btn ghost sm" style="width:auto;padding:4px 10px;margin-left:6px" onclick="event.stopPropagation();${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">تعديل</button>
           <div class="a num ${r.k === 'expense' ? 'neg' : ''}" style="${isPre(r.d, eqCut(id)) ? 'opacity:.55;text-decoration:line-through' : ''}">${money(r.a)}</div></div>`).join('') : ''}`;
       }).join('');
     })()
@@ -2844,10 +2845,20 @@ function confirmBox(html, onOk) {
 }
 
 /* ---------- كشف حساب الشركة ---------- */
+function coNameAll() {
+  const out = [];
+  const push = n => { const v = String(n || '').trim(); if (v && out.indexOf(v) < 0) out.push(v); };
+  try { coList().forEach(push); } catch (e) {}
+  (DB.compOpen || []).forEach(o => push(o.name));
+  (DB.invoices || []).forEach(i => push(i.co));
+  DB.ledger.filter(r => r.k === 'work').forEach(r => push(r.who));
+  (DB.collections || []).forEach(c => push(c.cust));
+  return out;
+}
 function custMoves(name, excludeId) {
   const mv = [];
   (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(name || '').trim() && o.id !== excludeId)
-    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', info: !!o.info || o.inWorks !== false, t: 'رصيد افتتاحي' + (o.info ? ' (معلومة فقط)' : (o.inWorks !== false ? ' (محسوب جوه الأعمال — مش مستحق زيادة)' : '')) + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
+    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', info: !!o.info, t: 'رصيد افتتاحي' + (o.info ? ' (معلومة فقط)' : (o.inWorks !== false ? ' (محسوب على حساب الشركة — ومش مضاف للإيراد تاني)' : '')) + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
   DB.ledger.filter(r => r.k === 'work' && (r.who || 'غير محدد') === name && r.id !== excludeId)
     .forEach(r => mv.push({ id: r.id, d: r.d || '', k: 'work', t: r.t || 'شغل', eq: r.eq, a: +r.a || 0 }));
   DB.collections.filter(c => c.cust === name && c.id !== excludeId)
@@ -5258,7 +5269,7 @@ function eqOpenImportDo() {
 let SHEET = null;
 function fhtml(f, i) {
   const v = f.v == null ? '' : f.v;
-  if (f.t === 'select') return `<label>${esc(f.l)}</label><select id="f${i}">${f.o.map(o => `<option value="${esc(o[0])}" ${String(f.v) === String(o[0]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  if (f.t === 'select') return `<label>${esc(f.l)}</label><select id="f${i}"${f.on ? ` onchange="${f.on}"` : ''}>${f.o.map(o => `<option value="${esc(o[0])}" ${String(f.v) === String(o[0]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
   if (f.t === 'combo') return `<label>${esc(f.l)}</label><input id="f${i}" list="dl${i}" value="${esc(v)}" autocomplete="off"><datalist id="dl${i}">${(f.o || []).map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist>`;
   if (f.t === 'textarea') return `<label>${esc(f.l)}</label><textarea id="f${i}">${esc(v)}</textarea>`;
   if (f.t === 'num') return `<label>${esc(f.l)}</label><input id="f${i}" type="number" inputmode="decimal" step="any" value="${esc(v)}">`;
@@ -5315,24 +5326,31 @@ function rerender() {
 }
 
 /* ============ CRUD ============ */
+function lgTypeShow(k) {
+  const hide = (i, h) => { const el = document.getElementById('f' + i); if (!el) return; const lb = el.previousElementSibling; el.style.display = h ? 'none' : ''; if (lb && lb.tagName === 'LABEL') lb.style.display = h ? 'none' : ''; };
+  hide(3, k !== 'work');
+  hide(4, k !== 'driver');
+  hide(7, k !== 'expense');
+}
 function editLedger(id, eqId) {
   const r = id ? DB.ledger.find(x => x.id === id) : { eq: eqId || DB.equipment[0].id, d: today(), k: 'work', who: '', t: '', a: 0 };
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   openSheet(id ? 'تعديل حركة' : 'حركة جديدة', [
-    { l: 'النوع', t: 'select', v: r.k, o: [['work', 'أعمال (إيراد)'], ['driver', 'سائق'], ['expense', 'مصروفات']] },
+    { l: 'النوع', t: 'select', v: r.k, o: [['work', 'أعمال (إيراد)'], ['driver', 'سائق'], ['expense', 'مصروفات']], on: 'lgTypeShow(this.value)' },
     { l: 'المعدة', t: 'select', v: r.eq, o: eqs.map(e => [e.id, e.name]) },
     { l: 'التاريخ', t: 'date', v: r.d },
-    { l: 'العميل (للأعمال)', t: 'text', v: r.who },
+    { l: 'العميل (للأعمال)', t: 'combo', v: r.who, o: coNameAll() },
     { l: 'السواق (لحركات السائق)', t: 'select', v: r.drv || '', o: [['', 'بدون سواق']].concat(DB.drivers.map(d => [d.id, d.name])) },
     { l: 'البيان', t: 'text', v: r.t },
     { l: 'المبلغ', t: 'num', v: r.a },
     { l: 'نوع المصروف (للمصروفات بس)', t: 'select', v: r.c || 'سولار', o: EXP_TYPES.map(x => [x, x]) }
   ], v => {
-    const o = { id: id || uid('L'), eq: v[1], d: v[2], k: v[0], who: v[3], t: v[5], a: v[6], c: v[0] === 'expense' ? v[7] : '', drv: v[0] === 'driver' ? (v[4] || '') : '' };
+    const o = { id: id || uid('L'), eq: v[1], d: v[2], k: v[0], who: v[0] === 'work' ? (compOpenMatch(v[3]) || v[3]) : '', t: v[5], a: v[6], c: v[0] === 'expense' ? v[7] : '', drv: v[0] === 'driver' ? (v[4] || '') : '' };
     if (id) Object.assign(DB.ledger.find(x => x.id === id), o);
     else DB.ledger.push(o);
     toast('تم الحفظ');
   }, id ? () => { DB.ledger = DB.ledger.filter(x => x.id !== id); toast('اتحذفت'); } : null);
+  lgTypeShow(r.k);
 }
 
 function editInvoice(id, taxed, eqId) {
