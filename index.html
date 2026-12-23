@@ -285,7 +285,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 67;
+const BUILD = 68;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3830,6 +3830,7 @@ function drvRangeInner(id, f, t) {
       <div><span>لـ / To</span><b class="num">${dmy(t)}</b></div>
       <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
       <div><span>نظام السواق / System</span><b>${esc(drvModeTxt(d))}</b></div>
+      <div><span>الأيام / Days</span><b>يوم كامل ${st.d750} · وقتين ${st.dT} · بدون شغل ${st.d600}</b></div>
     </div>
     <table class="sh-tbl">
       <thead><tr>
@@ -3877,7 +3878,6 @@ function drvRangeInner(id, f, t) {
     </table>
     <div class="sh-tot">
       <table>
-        <tr><td>أيام: يوم كامل / أيام وقتين / بدون شغل</td><td class="c num">${st.d750} / ${st.dT} / ${st.d600}</td></tr>
         <tr><td>الساعات / Hours · الإضافي / OT h</td><td class="c num">${money(st.hrs)} · ${money(st.otH)}</td></tr>
         <tr><td>اليوميات / Daily</td><td class="c num">${money(st.dailyAmt)}</td></tr>
         <tr><td>الإضافي / OT</td><td class="c num">${money(st.otAmt)}</td></tr>
