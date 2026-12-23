@@ -356,17 +356,31 @@ function vEqList() {
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   return hdr('المعدات', 'صافي كل معدة') + `<div class="wrap">
   <div class="card tight">
-  ${eqs.map(e => { const s = stats(e.id); return `<a class="tile" href="#/eq/${e.id}">
-    <div class="nm"><b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span></div>
-    <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · نصف ${money(s.net * (e.share || 50) / 100)}</small></div></a>`; }).join('')}
+  ${eqs.map(e => { const s = stats(e.id); return `<div class="tile" style="cursor:default">
+    <a class="nm" href="#/eq/${e.id}" style="text-decoration:none;color:inherit;flex:1">
+      <b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span></a>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+      <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · نصف ${money(s.net * (e.share || 50) / 100)}</small></div>
+      <span style="display:flex;gap:6px">
+        <button class="btn ghost sm" onclick="event.preventDefault();editEquipment('${e.id}')">تعديل الاسم</button>
+        <button class="btn danger sm" onclick="event.preventDefault();delEquipment('${e.id}')">حذف</button>
+      </span>
+    </div></div>`; }).join('')}
   </div>
   <div class="sec">إيجار يومي</div>
   <div class="card tight">
-  ${DB.rentals.map(r => { const c = rentCalc(r); return `<a class="tile" href="#/rent/${r.id}">
-    <div class="nm"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${r.days.length} يوم · ${r.units.map(u => money(u.rate)).join(' / ')}</span></div>
-    <div class="amt num">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
+  ${DB.rentals.map(r => { const c = rentCalc(r); return `<div class="tile" style="cursor:default">
+    <a class="nm" href="#/rent/${r.id}" style="text-decoration:none;color:inherit;flex:1">
+      <b>${esc(r.cust)}</b><span>إيجار · ${r.days.length} يوم · ${r.units.map(u => money(u.rate)).join(' / ')}</span></a>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+      <div class="amt num">${money(c.rem)}<small>متبقي</small></div>
+      <span style="display:flex;gap:6px">
+        <button class="btn ghost sm" onclick="event.preventDefault();editRent('${r.id}')">تعديل</button>
+        <button class="btn danger sm" onclick="event.preventDefault();delRent('${r.id}')">حذف</button>
+      </span>
+    </div></div>`; }).join('')}
   </div>
-  <button class="btn ghost" onclick="addEquipment()" style="margin-top:6px">+ معدة جديدة</button>
+  <button class="btn" onclick="addEquipment()" style="margin-top:10px">+ إضافة معدة</button>
   <div style="height:8px"></div></div>` + nav('eq');
 }
 
@@ -1234,6 +1248,37 @@ function addEquipment() {
     }
     toast('اتضافت');
   });
+}
+
+function editEquipment(id) {
+  const e = eqById(id); if (!e) return;
+  openSheet('تعديل المعدة', [
+    { l: 'الاسم', t: 'text', v: e.name },
+    { l: 'نصيب الشريك %', t: 'num', v: e.share == null ? 50 : e.share },
+    { l: 'ملاحظة', t: 'text', v: e.note || '' }
+  ], v => {
+    if (!v[0]) return toast('اكتب الاسم');
+    e.name = v[0];
+    e.share = v[1] === '' ? 50 : v[1];
+    e.note = v[2];
+    save(); toast('اتعدل'); render();
+  });
+}
+function delEquipment(id) {
+  const e = eqById(id); if (!e) return;
+  const n = DB.ledger.filter(r => r.eq === id).length;
+  if (DB._delEq !== id) { DB._delEq = id; toast('هيتحذف «' + e.name + '» و' + n + ' حركة. اضغط حذف تاني للتأكيد'); return; }
+  DB.equipment = DB.equipment.filter(x => x.id !== id);
+  DB.ledger = DB.ledger.filter(r => r.eq !== id);
+  DB._delEq = null;
+  save(); toast('اتحذفت'); location.hash = '#/eq'; render();
+}
+function delRent(id) {
+  const r = DB.rentals.find(x => x.id === id); if (!r) return;
+  if (DB._delRent !== id) { DB._delRent = id; toast('هيتحذف «' + r.cust + '» و' + r.days.length + ' يوم. اضغط حذف تاني للتأكيد'); return; }
+  DB.rentals = DB.rentals.filter(x => x.id !== id);
+  DB._delRent = null;
+  save(); toast('اتحذف'); location.hash = '#/eq'; render();
 }
 
 function editRent(id) {
