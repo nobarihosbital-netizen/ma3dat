@@ -259,7 +259,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const clone = o => JSON.parse(JSON.stringify(o));
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-const money = n => (n == null || isNaN(n)) ? '0' : nf.format(Math.round(n * 100) / 100);
+const money = n => (n == null || isNaN(n)) ? '0' : nf.format(Math.round(n));
 const n2 = v => { const x = parseFloat(String(v).replace(/[^\d.\-]/g, '')); return isNaN(x) ? 0 : x; };
 const today = () => new Date().toISOString().slice(0, 10);
 const dmy = iso => { if (!iso) return 'بدون تاريخ'; const p = iso.split('-'); return p.length === 3 ? `${+p[2]}/${+p[1]}/${p[0]}` : iso; };
@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 106;
+const BUILD = 107;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
