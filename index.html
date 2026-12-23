@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 130;
+const BUILD = 131;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -5293,6 +5293,46 @@ function cosRows() {
   });
   return out.filter(o => o.billed || o.paid || o.eq || o.nInv).sort((a, b) => b.rem - a.rem);
 }
+function eqNamedMoves() {
+  const norm = x => String(x || '').replace(/\s+/g, ' ').trim();
+  const names = DB.equipment.map(e => norm(e.name)).filter(Boolean);
+  const isEq = n => { const q = norm(n); if (!q) return false; return names.some(x => q === x || q.indexOf(x) >= 0 || x.indexOf(q) >= 0); };
+  return DB.ledger.filter(r => r.k === 'work' && r.who && isEq(r.who));
+}
+function vCosFix() {
+  const rows = eqNamedMoves();
+  const cos = cosContracts();
+  return hdr('أسماء معدات في خانة العميل', rows.length + ' حركة', '#/cos') + `<div class="wrap">
+  <div class="card" style="background:#fffdf6;border-color:#e8c98a">
+    <div style="font-weight:800;color:#8a6d2f">${rows.length} حركة مسجل عليها اسم معدة بدل شركة</div>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">دي حركات اتدخلت واسم العميل فيها اسم معدة. امسح الاسم لو الحركة مش تبع شركة، أو حوّلها لشركة من شركات العقود.</div>
+  </div>
+  <div class="card tight">
+    ${rows.map(r => `<div class="row">
+      <div class="g"><b>${esc(r.who)}</b><span>${esc((eqById(r.eq) || {}).name || 'بدون معدة')} · ${dmy(r.d)} · ${esc(r.t || 'أعمال')}</span></div>
+      <div class="a num">${money(r.a)}</div>
+      <button class="btn ghost sm" style="width:auto;padding:4px 8px" onclick="fixMoveWho('${r.id}','')">امسح الاسم</button>
+      ${cos.length ? `<button class="btn ghost sm" style="width:auto;padding:4px 8px" onclick="fixMovePick('${r.id}')">لشركة</button>` : ''}
+    </div>`).join('') || '<div class="empty">مفيش حركات بأسماء معدات — تمام</div>'}
+  </div>
+  <div style="height:8px"></div></div>` + nav('cos');
+}
+function fixMoveWho(id, name) {
+  const r = DB.ledger.find(x => x.id === id);
+  if (!r) return;
+  r.who = name || '';
+  if (name && !(DB.contracts || []).some(c => coSame(c.name, name))) { DB.contracts = DB.contracts || []; DB.contracts.push({ name: name }); }
+  save(); render(); toast(name ? 'اتحولت لـ ' + name : 'الاسم اتشال');
+}
+function fixMovePick(id) {
+  openSheet('تحويل الحركة لشركة', [
+    { l: 'الشركة', t: 'combo', v: '', o: coNameAll() }
+  ], v => {
+    const nm = compOpenMatch(v[0]) || String(v[0] || '').trim();
+    if (!nm) { toast('اختار شركة'); return; }
+    fixMoveWho(id, nm);
+  });
+}
 function vCos() {
   const f = UI.cosF || 'all';
   let rows = cosRows();
@@ -5309,6 +5349,9 @@ function vCos() {
       <button class="btn ghost sm" onclick="cosPdfAll()">كشف كل الشركات PDF</button>
     </div>
   </div>
+  ${eqNamedMoves().length ? `<div class="card" style="background:#fffdf6;border-color:#e8c98a" onclick="location.hash='#/cos/fix'">
+    <div class="kv"><span style="font-weight:800;color:#8a6d2f">${eqNamedMoves().length} حركة اسمها اسم معدة بدل شركة — راجعها</span><b>›</b></div>
+  </div>` : ''}
   <div class="card tight">
     ${rows.map(o => `<div class="row" onclick='cosOpen(${JSON.stringify(o.name)})'>
       <div class="g"><b>${esc(o.name)}</b><span>${esc(o.eqName || 'بدون ونش مرتبط')} · عليها ${money(o.due)}${o.invDue ? ' (منها فواتير ' + money(o.invDue) + ')' : ''} · دفعت ${money(o.paid)}</span></div>
@@ -6178,7 +6221,7 @@ function render() {
     if (!p[0]) html = vHome();
     else if (p[0] === 'eq') html = p[1] ? vEq(p[1]) : vEqList();
     else if (p[0] === 'inv') html = vInv();
-    else if (p[0] === 'cos') html = vCos();
+    else if (p[0] === 'cos') html = (p[1] === 'fix') ? vCosFix() : vCos();
     else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'quick') html = vQuick(p[1]);
