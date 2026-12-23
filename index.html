@@ -285,7 +285,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 62;
+const BUILD = 63;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -430,11 +430,11 @@ function fixDriverRates(d) {
   const find = id => (d.drivers || []).find(y => y.id === id) || {};
   (d.drivers || []).forEach(x => {
     if (!(+x.dayHours > 0)) { x.dayHours = DAY_HRS_DEF; ch = true; }
-    if (!x.payMode) { x.payMode = (+x.daily > 0 ? 'daily' : 'hour'); ch = true; }
     if (String(x.name || '').indexOf('عبداللطيف') >= 0) {
       if (!(+x.daily > 0)) { x.daily = 750; ch = true; }
       if (!(+x.offRate > 0)) { x.offRate = 600; ch = true; }
     }
+    if (!x.payMode) { x.payMode = 'daily'; ch = true; }
   });
   (d.driverLines || []).forEach(l => {
     if (l.k === 'pay' || l.k === 'adv') return;
