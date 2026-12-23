@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d3b3a">
+<meta name="theme-color" content="#14284b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ترست للمقاولات">
@@ -17,7 +17,7 @@
 
 :root{
   --bg:#eef1f4; --card:#fff; --ink:#12202b; --mut:#66757f; --line:#dfe5ea;
-  --acc:#0d6b5f; --acc2:#0d3b3a; --warn:#a2540f; --neg:#b3261e; --pos:#0d6b5f;
+  --acc:#1f4e79; --acc2:#14284b; --warn:#a2540f; --neg:#b3261e; --pos:#1f4e79;
   --chip:#f1f4f6; --r:14px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -116,7 +116,7 @@ nav a.on{color:var(--acc)}
 label{display:block;font-size:12.5px;color:var(--mut);margin:9px 0 3px;font-weight:600}
 input,select,textarea{
   width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font-family:inherit;
-  font-size:15px;background:#fbfcfd;color:var(--ink)
+  font-size:15px;background:#fbfcfe;color:var(--ink)
 }
 input[type=date]{direction:ltr;text-align:right}
 textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
@@ -162,43 +162,44 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 
 /* ---- quotation sheet v2 (company grade) ---- */
 .qwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#e7ecea;padding-bottom:104px}
-.qbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#0d3b3a;padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 18px rgba(0,0,0,.18)}
+.qbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#14284b;padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 18px rgba(0,0,0,.18)}
 .qbar .qrow{display:flex;gap:8px;max-width:900px;margin:0 auto}
-.qbar .qbtn{flex:1;border:0;border-radius:12px;padding:13px 10px;font-family:inherit;font-weight:700;font-size:15px;background:#0d6b5f;color:#fff}
-.qbar .qbtn.ghost{flex:0 0 34%;background:rgba(255,255,255,.16);color:#fff}
+.qbar .qbtn{flex:1;border:0;border-radius:12px;padding:13px 10px;font-family:inherit;font-weight:700;font-size:15px;background:#1f4e79;color:#fff}
+.qbar .qbtn.ghost{flex:0 0 30%;background:rgba(255,255,255,.16);color:#fff}
+.qbar .qbtn.pdfbtn{flex:0 0 24%;background:#b8873a;color:#fff;font-weight:800}
 .qbar .qhint{color:#cfe3df;font-size:10.5px;margin-top:6px;text-align:center;line-height:1.4;max-width:900px;margin-left:auto;margin-right:auto}
 @media print{.qbar{display:none!important}.qwrap{padding-bottom:0}}
 @media (max-width:860px){.qwrap{direction:ltr;overflow:hidden}.qsheet{width:760px;min-width:760px;margin:0}}
 @media print{.qwrap{overflow:visible;background:#fff;padding:0}.qsheet{min-width:0}}
-.qsheet{background:#fff;color:#16211f;font-family:"Times New Roman",Times,serif;direction:ltr;text-align:left;max-width:210mm;margin:0 auto;padding:9mm;box-sizing:border-box;border-top:6px solid #0d3b3a}
-.qsheet .sh-head{display:flex;justify-content:space-between;align-items:center;gap:6mm;padding-bottom:4mm;border-bottom:2.5px solid #0d3b3a}
+.qsheet{background:#fff;color:#16211f;font-family:"Times New Roman",Times,serif;direction:ltr;text-align:left;max-width:210mm;margin:0 auto;padding:9mm;box-sizing:border-box;border-top:6px solid #14284b}
+.qsheet .sh-head{display:flex;justify-content:space-between;align-items:center;gap:6mm;padding-bottom:4mm;border-bottom:2.5px solid #14284b}
 .qsheet .sh-logo{width:58mm;max-height:20mm;object-fit:contain;flex:0 0 auto}
 .qsheet .sh-co{text-align:right;direction:rtl;line-height:1.5;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif}
-.qsheet .sh-co b{display:block;font-size:13pt;color:#0d3b3a;font-weight:800;line-height:1.3}
-.qsheet .sh-co span{display:block;font-size:9.5pt;color:#0d6b5f;font-weight:700;margin-top:.4mm}
-.qsheet .sh-co .sh-cn{display:block;margin-top:1.4mm;font-size:9pt;color:#0d3b3a;font-weight:700}
-.qsheet .sh-title{margin-top:4mm;background:#0d3b3a;color:#fff;font-weight:700;letter-spacing:.05em;font-size:10.5pt;padding:2.2mm 4mm;border-bottom:3px solid #b8873a}
-.qsheet .sh-meta{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d7e0dd;border-top:0;margin:0 0 0}
-.qsheet .sh-meta div{display:flex;justify-content:space-between;gap:3mm;padding:1.9mm 3mm;font-size:9pt;border-bottom:1px solid #e6ecea;background:#f6faf9}
-.qsheet .sh-meta div:nth-child(odd){border-right:1px solid #e6ecea}
+.qsheet .sh-co b{display:block;font-size:13pt;color:#14284b;font-weight:800;line-height:1.3}
+.qsheet .sh-co span{display:block;font-size:9.5pt;color:#1f4e79;font-weight:700;margin-top:.4mm}
+.qsheet .sh-co .sh-cn{display:block;margin-top:1.4mm;font-size:9pt;color:#14284b;font-weight:700}
+.qsheet .sh-title{margin-top:4mm;background:#14284b;color:#fff;font-weight:700;letter-spacing:.05em;font-size:10.5pt;padding:2.2mm 4mm;border-bottom:3px solid #b8873a}
+.qsheet .sh-meta{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d5dde8;border-top:0;margin:0 0 0}
+.qsheet .sh-meta div{display:flex;justify-content:space-between;gap:3mm;padding:1.9mm 3mm;font-size:9pt;border-bottom:1px solid #e3e9f0;background:#f6f8fb}
+.qsheet .sh-meta div:nth-child(odd){border-right:1px solid #e3e9f0}
 .qsheet .sh-meta span{color:#5c6f6b}
-.qsheet .sh-meta b{color:#0d3b3a;font-weight:700}
+.qsheet .sh-meta b{color:#14284b;font-weight:700}
 .qsheet .sh-subj{margin-top:4mm;font-size:9.5pt}
 .qsheet .sh-intro{margin-top:1.5mm;font-size:9pt;color:#3c4a47;line-height:1.5}
 .qsheet .sh-tbl{width:100%;border-collapse:collapse;margin-top:4mm;font-size:9.5pt}
-.qsheet .sh-tbl th{background:#0d3b3a;color:#fff;border:1px solid #0d3b3a;padding:2.4mm 2mm;font-size:8.5pt;font-weight:700;line-height:1.3}
-.qsheet .sh-tbl td{border:1px solid #d7e0dd;padding:2.2mm 2.5mm;vertical-align:middle;background:#fff}
-.qsheet .sh-tbl tbody tr:nth-child(even) td{background:#f3f8f6}
+.qsheet .sh-tbl th{background:#14284b;color:#fff;border:1px solid #14284b;padding:2.4mm 2mm;font-size:8.5pt;font-weight:700;line-height:1.3}
+.qsheet .sh-tbl td{border:1px solid #d5dde8;padding:2.2mm 2.5mm;vertical-align:middle;background:#fff}
+.qsheet .sh-tbl tbody tr:nth-child(even) td{background:#f3f6fa}
 .qsheet .sh-tbl .c{text-align:center}
 .qsheet .num{font-variant-numeric:tabular-nums;direction:ltr}
 .qsheet .sh-tot{display:flex;justify-content:flex-end;margin-top:4mm}
 .qsheet .sh-tot table{border-collapse:collapse;min-width:78mm;font-size:9.5pt}
-.qsheet .sh-tot td{padding:2mm 3mm;border:1px solid #d7e0dd;background:#fff}
+.qsheet .sh-tot td{padding:2mm 3mm;border:1px solid #d5dde8;background:#fff}
 
-.qsheet .sh-tot tr.main td{background:#0d3b3a;color:#fff;font-weight:700;font-size:11pt;border-color:#0d3b3a}
-.qsheet .sh-tot tr.sub td{font-size:8.5pt;color:#5c6f6b;background:#fbfdfc}
+.qsheet .sh-tot tr.main td{background:#14284b;color:#fff;font-weight:700;font-size:11pt;border-color:#14284b}
+.qsheet .sh-tot tr.sub td{font-size:8.5pt;color:#5c6f6b;background:#fbfcfe}
 .qsheet .sh-terms{margin-top:5mm;font-size:9pt;border-top:2px solid #b8873a;padding-top:3mm}
-.qsheet .sh-th{font-weight:700;color:#0d3b3a;font-size:10pt;margin-bottom:1.5mm}
+.qsheet .sh-th{font-weight:700;color:#14284b;font-size:10pt;margin-bottom:1.5mm}
 .qsheet .sh-t .ar{direction:rtl;text-align:right;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif;font-size:9pt;line-height:1.55;margin-top:1.6mm}
 .qsheet .sh-t .en{font-size:8pt;color:#5c6f6b;margin-top:.4mm;line-height:1.35;direction:rtl;text-align:right;font-family:"Times New Roman",Times,serif}
 .qsheet .sh-sign{display:flex;justify-content:space-between;gap:8mm;margin-top:6mm;font-size:9pt;border-top:1px dashed #cfdad7;padding-top:3mm}
@@ -207,7 +208,7 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 .qsheet .sh-sigbox{position:relative;height:15mm;margin-top:1mm}
 .qsheet .sh-sigimg{position:absolute;bottom:0;left:0;max-height:15mm;max-width:62mm;object-fit:contain}
 .qsheet .sh-sig{position:absolute;bottom:1mm;left:2mm;font-family:"SigScript",cursive;font-size:27pt;line-height:1;color:#1b3f6e;white-space:nowrap;transform:rotate(-3deg);transform-origin:left bottom}
-.qsheet .sh-foot{margin-top:5mm;background:#0d3b3a;color:#fff;font-weight:700;font-size:9.5pt;text-align:center;padding:2.6mm;letter-spacing:.02em}
+.qsheet .sh-foot{margin-top:5mm;background:#14284b;color:#fff;font-weight:700;font-size:9.5pt;text-align:center;padding:2.6mm;letter-spacing:.02em}
 @media print{
   .qsheet{max-width:none;width:210mm;min-height:0;padding:8mm 9mm;border-top-width:6px}
   .qsheet .sh-tbl tr,.qsheet .sh-tot tr,.qsheet .sh-sign,.qsheet .sh-t{break-inside:avoid;page-break-inside:avoid}
@@ -241,7 +242,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 27;
+const BUILD = 29;
 let DB = null, memOnly = false;
 
 function load() {
@@ -465,7 +466,7 @@ function vEq(id) {
   let rows = ledgerOf(id).filter(r => inMonth(r.d));
   if (UI.eqFilter !== 'all') rows = rows.filter(r => r.k === UI.eqFilter);
   rows = rows.slice().sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.id.localeCompare(a.id));
-  const KIND = { work: ['أعمال', '#0d6b5f'], driver: ['سائق', '#a2540f'], expense: ['مصروف', '#b3261e'] };
+  const KIND = { work: ['أعمال', '#1f4e79'], driver: ['سائق', '#a2540f'], expense: ['مصروف', '#b3261e'] };
   return hdr(e.name, e.note || '') + `<div class="wrap">
   ${monthSel()}
   <div class="card">
@@ -621,7 +622,7 @@ function vDrvOne(id) {
   const due = all.reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
   const paid = all.filter(l => l.k === 'pay').reduce((s, l) => s + l.daily, 0);
   const hrs = days.reduce((s, l) => s + l.ot, 0);
-  const KIND = { day: ['يوم', '#0d6b5f'], add: ['إضافة', '#3b3f8f'], pay: ['دفعة', '#a2540f'] };
+  const KIND = { day: ['يوم', '#1f4e79'], add: ['إضافة', '#3b3f8f'], pay: ['دفعة', '#a2540f'] };
   return hdr(d.name, `${d.daily ? 'يومية ' + money(d.daily) : 'سعر الساعة ' + money(d.otRate)}${d.daily ? ' · إضافي ' + money(d.otRate) : ''}`, '#/drv') + `<div class="wrap">
   ${monthSel()}
   <div class="card">
@@ -903,7 +904,7 @@ function vQuotePrint(id) {
   const terms = q.terms || qDef().terms;
   const sig = q.sig || qDef().sig;
   const total = qTotal(q);
-  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#0d3b3a;padding:10px">
+  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#14284b;padding:10px">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn sm" style="flex:1" onclick="shareQuote('${q.id}')">مشاركة</button>
       <button class="btn ghost sm" style="background:#fff" onclick="window.print()">حفظ PDF</button>
@@ -1264,7 +1265,7 @@ try {
     fr.readAsDataURL(b);
   }).catch(() => {});
 } catch (e) {}
-const QCO = { green: '#0d3b3a', gold: '#b8873a', ar: '"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif' };
+const QCO = { green: '#14284b', gold: '#b8873a', ar: '"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif' };
 function fitSheet() {
   const w = document.querySelector('.qwrap'), sh = document.querySelector('.qsheet');
   if (!w || !sh) return;
@@ -1287,20 +1288,77 @@ const qTax = q => Math.round(qSub(q) * qVatPct(q)) / 100;
 const qGrand = q => Math.round((qSub(q) + qTax(q)) * 100) / 100;
 const qValid = q => (q.valid == null ? 15 : +q.valid);
 
-function vQuotePrint(id) {
-  const q = quotes().find(x => x.id === id);
-  if (!q) return vQuoteList();
+
+/* ---- PDF file: same look as print, rasterised to a real A4 PDF ---- */
+function blobToDataURL(b){ return new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(b); }); }
+function dataURLtoBytes(u){ const s=u.split(',')[1]; const b=atob(s); const a=new Uint8Array(b.length); for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i); return a; }
+function jpegPdf(jpg, iw, ih){
+  const PW=595.28, PH=841.89;
+  let w=PW, h=PW*ih/iw; if(h>PH){ h=PH; w=PH*iw/ih; }
+  const x=(PW-w)/2, y=PH-h;
+  const enc=s=>new TextEncoder().encode(s);
+  const parts=[]; let len=0; const offs={};
+  const push=d=>{ const b=(typeof d==='string')?enc(d):d; parts.push(b); len+=b.length; };
+  const mark=k=>{ offs[k]=len; };
+  push('%PDF-1.4\n');
+  mark(1); push('1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
+  mark(2); push('2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  mark(3); push('3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+PW+' '+PH+']/Resources<</XObject<</Im0 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  mark(4); push('4 0 obj\n<</Type/XObject/Subtype/Image/Width '+iw+'/Height '+ih+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n'); push(jpg); push('\nendstream\nendobj\n');
+  const content='q '+w.toFixed(2)+' 0 0 '+h.toFixed(2)+' '+x.toFixed(2)+' '+y.toFixed(2)+' cm /Im0 Do Q';
+  mark(5); push('5 0 obj\n<</Length '+content.length+'>>\nstream\n'+content+'\nendstream\nendobj\n');
+  const xref=len;
+  let xr='xref\n0 6\n0000000000 65535 f \n';
+  for(let i=1;i<=5;i++) xr+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  push(xr);
+  push('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function quotePdfBlob(q){
+  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-20000px;top:0;width:210mm;background:#fff';
+  host.innerHTML='<div class="qsheet">'+qSheetInner(q)+'</div>';
+  document.body.appendChild(host);
+  const logo=host.querySelector('img.sh-logo');
+  if(logo){ try{ const b=await (await fetch('logo.png')).blob(); logo.src=await blobToDataURL(b); }catch(e){} }
+  try{ if(document.fonts && document.fonts.ready) await document.fonts.ready; }catch(e){}
+  await new Promise(r=>setTimeout(r,180));
+  const sheet=host.querySelector('.qsheet');
+  const W=Math.round(sheet.offsetWidth), H=Math.round(sheet.offsetHeight);
+  const cont=document.createElement('div');
+  cont.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
+  const st=document.createElement('style'); st.textContent=css; cont.appendChild(st);
+  cont.appendChild(sheet.cloneNode(true));
+  const xhtml=new XMLSerializer().serializeToString(cont);
+  host.remove();
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+xhtml+'</foreignObject></svg>';
+  const im=new Image();
+  await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('svg render')); im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); });
+  const sc=2;
+  const cv=document.createElement('canvas'); cv.width=Math.round(W*sc); cv.height=Math.round(H*sc);
+  const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
+  cx.drawImage(im,0,0,cv.width,cv.height);
+  const jpg=dataURLtoBytes(cv.toDataURL('image/jpeg',0.94));
+  return jpegPdf(jpg, cv.width, cv.height);
+}
+async function shareQuotePdf(id){
+  const q=quotes().find(x=>x.id===id); if(!q) return;
+  toast('بنجهّز الـ PDF…');
+  try{
+    const blob=await quotePdfBlob(q);
+    const nm='Quotation_'+String(q.no||q.d||'').replace(/[^\w\u0600-\u06FF\-]/g,'-')+'.pdf';
+    const file=new File([blob], nm, {type:'application/pdf'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'عرض سعر'}); return; }
+    downloadQ(nm, blob); toast('الـ PDF اتحفظ');
+  }catch(e){ toast('تعذّر توليد الـ PDF'); }
+}
+
+function qSheetInner(q) {
   const terms = (q.terms && q.terms.some(t => ((t.ar || '') + (t.en || '')).trim())) ? q.terms : qDef().terms;
   const sig = q.sig || qDef().sig;
   const sub = qSub(q), tax = qTax(q), grand = qGrand(q);
-  return `<div class="noprint qbar">
-    <div class="qrow">
-      <button class="qbtn ghost" onclick="location.hash='#/quote/${q.id}'">تعديل</button>
-      <button class="qbtn" onclick="shareQuote('${q.id}')">حفظ</button>
-    </div>
-    <div class="qhint">«حفظ» يفتح قائمة المشاركة على طول (واتساب / إيميل / طباعة). عايز PDF؟ اختار «طباعة» من القائمة ← «حفظ في الملفات».</div>
-  </div>
-  <div class="qwrap"><div class="qsheet">
+  return `
     <div class="sh-head">
       <img class="sh-logo" src="logo.png" alt="TRUST" onload="try{fitSheet()}catch(e){}" onerror="this.style.display='none'">
       <div class="sh-co">
@@ -1368,12 +1426,25 @@ function vQuotePrint(id) {
       </div>
       <div style="text-align:left;direction:ltr">
         <div class="num">${esc(sig.phones || '')}</div>
-        <div class="num" style="color:#0d3b3a">${esc(sig.mails || '')}</div>
+        <div class="num" style="color:#14284b">${esc(sig.mails || '')}</div>
       </div>
     </div>
 
-    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856</div>
-  </div></div>`;
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856</div>`;
+}
+
+function vQuotePrint(id) {
+  const q = quotes().find(x => x.id === id);
+  if (!q) return vQuoteList();
+  return `<div class="noprint qbar">
+    <div class="qrow">
+      <button class="qbtn ghost" onclick="location.hash='#/quote/${q.id}'">تعديل</button>
+      <button class="qbtn" onclick="shareQuote('${q.id}')">حفظ</button>
+      <button class="qbtn ghost pdfbtn" onclick="shareQuotePdf('${q.id}')">PDF</button>
+    </div>
+    <div class="qhint">«حفظ» يفتح المشاركة (إكسيل). «PDF» بيجهّز ملف PDF كامل بنفس شكل الطباعة تبعته للعميل.</div>
+  </div>
+  <div class="qwrap"><div class="qsheet">${qSheetInner(q)}</div></div>`;
 }
 
 /* ---- xlsx v2 ---- */
