@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 105;
+const BUILD = 106;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -938,8 +938,8 @@ function vCustOne(name) {
   const stFull = custMoves(name);
   const mv = stFull.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
   let run2 = 0;
-  mv.forEach(x => { run2 += (x.k === 'pay' ? -x.a : x.a); x.after = run2; });
-  const st = { moves: mv, billed: mv.filter(x => x.k !== 'pay').reduce((a, x) => a + x.a, 0), paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0), remaining: 0 };
+  mv.forEach(x => { if (!x.pre && !x.info) run2 += (x.k === 'pay' ? -x.a : x.a); x.after = run2; });
+  const st = { moves: mv, billed: mv.filter(x => x.k !== 'pay' && !x.pre && !x.info).reduce((a, x) => a + x.a, 0), paid: mv.filter(x => x.k === 'pay' && !x.pre).reduce((a, x) => a + x.a, 0), remaining: 0 };
   st.remaining = st.billed - st.paid;
   const rows = mv.slice().reverse();
   const jsName = JSON.stringify(name).replace(/"/g, '&quot;');
@@ -951,7 +951,8 @@ function vCustOne(name) {
       <div class="stat"><span class="k">المدفوع</span><span class="v num pos">${money(st.paid)}</span></div>
       <div class="stat"><span class="k">المتبقي</span><span class="v num ${st.remaining > 0 ? 'warn' : 'pos'}">${money(st.remaining)}</span></div>
     </div>
-    ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
+    ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (محسوب على الشركة — مش إيراد جديد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
+    ${stFull.preAmt ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي — مش محسوبة</span><b class="num">${money(stFull.preAmt)}</b></div>` : ''}
     ${stFull.infoAmt ? `<div class="kv"><span>متسجل للمعلومة فقط (مش داخل في الأرصدة)</span><b class="num">${money(stFull.infoAmt)}</b></div>` : ''}
     <div class="kv"><span>الرقم الضريبي</span><b class="num">${coTaxOf(name) ? esc(coTaxOf(name)) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoTax(${jsName})">تعديل</button></b></div>
     <div class="kv"><span>المعدة</span><b>${coEqOf(name) && eqById(coEqOf(name)) ? esc(eqById(coEqOf(name)).name) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoLink(${jsName})">تعديل</button></b></div>
