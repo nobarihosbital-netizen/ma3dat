@@ -98,8 +98,9 @@ nav{
   position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
   display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30
 }
-nav a{flex:1;text-align:center;font-size:9.5px;color:var(--mut);padding:3px 1px;font-weight:600;white-space:nowrap;overflow:hidden}
-nav a .ic{display:block;font-size:16px;line-height:1.2;margin-bottom:1px}
+nav{padding:5px 1px calc(5px + env(safe-area-inset-bottom))}
+nav a{flex:1;min-width:0;text-align:center;font-size:8.5px;color:var(--mut);padding:2px 0;font-weight:600;white-space:nowrap;overflow:hidden;letter-spacing:-.15px}
+nav a .ic{display:block;font-size:15px;line-height:1.15;margin-bottom:0}
 nav a.on{color:var(--acc)}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
@@ -242,7 +243,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 33;
+const BUILD = 34;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -358,6 +359,7 @@ function nav(active) {
     ['#/inv', '▦', 'الفواتير', 'inv'],
     ['#/drv', '◍', 'السواقين', 'drv'],
     ['#/quote', '🧾', 'عرض سعر', 'quote'],
+    ['#/eid', '▣', 'حساب عيد', 'eid'],
     ['#/more', '⋯', 'المزيد', 'more']
   ];
   return `<nav>${items.map(it => `<a href="${it[0]}" class="${active === it[3] ? 'on' : ''}"><span class="ic">${it[1]}</span>${it[2]}</a>`).join('')}</nav>`;
@@ -734,11 +736,13 @@ function eidSums(rows) {
   const inn = rows.reduce((s, r) => s + (+r.in || 0), 0);
   return { out, inn, diff: out - inn };
 }
-function eidFileTag() {
-  const f = eidF();
-  if (!f.from && !f.to) return 'All';
-  return (f.from || 'start') + '_' + (f.to || 'end');
+function eidTodayTag() {
+  const d = new Date();
+  const p = n => (n < 10 ? '0' : '') + n;
+  return p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear();
 }
+function eidFileName(ext) { return 'حساب عيد ابو جبل - ' + eidTodayTag() + ext; }
+function eidFileTag() { return eidTodayTag(); }
 function vEid() {
   const all = eidRowsAll();
   const rows = eidRows().sort((a, b) => (b.d || '').localeCompare(a.d || ''));
@@ -777,8 +781,9 @@ function vEid() {
       <tr><td colspan="2"><b>الغرق / Difference</b></td><td class="n num" colspan="2"><b>${money(t.diff)}</b></td></tr></tfoot>
     </table></div>` : `<div style="padding:18px 12px;text-align:center;color:var(--mut);font-size:13.5px">${per ? 'مفيش حركات في الفترة دي — اضغط «كل الفترة» تشوف الكل.' : 'مفيش حركات لسه — اضغط «+ حركة» تحت.'}</div>`}
   </div>
-  <div class="inline" style="margin-top:2px">
-    <button class="btn" onclick="editEid(null)">+ حركة</button>
+  <button class="btn" onclick="editEid(null)">+ حركة</button>
+  <div class="inline" style="margin-top:8px">
+    <button class="btn ghost" onclick="location.hash='#/eid/print'">معاينة</button>
     <button class="btn ghost" onclick="eidPdf()">PDF</button>
     <button class="btn ghost" onclick="eidXls()">إكسل</button>
   </div>
@@ -787,6 +792,19 @@ function vEid() {
   <div style="height:8px"></div></div>` + nav('more');
 }
 
+
+function vEidPrint() {
+  const rows = eidRows().sort((a, b) => (a.d || '').localeCompare(b.d || ''));
+  const t = eidSums(rows), per = eidPeriod();
+  return `<div class="noprint qbar">
+    <div class="qrow">
+      <button class="qbtn ghost" onclick="location.hash='#/eid'">رجوع</button>
+      <button class="qbtn pdfbtn" onclick="eidPdf()">PDF</button>
+    </div>
+    <div class="qhint">دي معاينة الورقة زي ما هتطلع في الـ PDF بالظبط — شغالة حتى لو توليد الملف نفسه فشل.</div>
+  </div>
+  <div class="qwrap"><div class="qsheet">${eidSheetInner(rows, t, per)}</div></div>`;
+}
 
 function vDebt() {
   const open = DB.debts.filter(d => d.st === 'open');
@@ -836,7 +854,6 @@ function vMonth() {
 
 function vMore() {
   const items = [
-    ['#/eid', 'حساب عيد', 'حساب شخصي — ابو جيل (مش داخل في حسابات الشركة)'],
     ['#/cust', 'العملاء', 'المحتسب والمحصل لكل عميل'],
     ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
     ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
@@ -1501,11 +1518,11 @@ function eidXlsx(rows, t, per, sigPic) {
 async function eidXls() {
   const rows = eidRows().sort((a, b) => (a.d || '').localeCompare(b.d || ''));
   const t = eidSums(rows), per = eidPeriod();
-  const nm = 'Abu-Geil_' + eidFileTag() + '.xlsx';
+  const nm = eidFileName('.xlsx');
   const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   let file = null;
   let bytes = null;
-  try { bytes = await eidXlsxBlob(rows, t, per); } catch (e) { bytes = null; }
+  try { bytes = await eidXlsxBlob(rows, t, per); } catch (e) { failBox('تعذّر توليد ملف الإكسل', e); return; }
   try { file = new File([bytes || eidXlsx(rows, t, per)], nm, { type: mime }); } catch (e) { file = null; }
   try {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'حساب عيد' }); return; }
@@ -1572,56 +1589,119 @@ function jpegPdf(jpg, iw, ih){
   push('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(parts,{type:'application/pdf'});
 }
-async function pdfFromInner(inner){
-  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
-  const host=document.createElement('div');
-  host.style.cssText='position:fixed;left:-20000px;top:0;width:210mm;background:#fff';
-  host.innerHTML='<div class="qsheet">'+inner+'</div>';
+function pdfMsg(e) {
+  if (!e) return 'خطأ غير معروف';
+  if (typeof e === 'string') return e;
+  const n = (e.name && e.name !== 'Error') ? e.name + ': ' : '';
+  return n + (e.message || String(e));
+}
+function failBox(title, e) {
+  const msg = pdfMsg(e);
+  try { console.error('[pdf]', msg); } catch (x) {}
+  try { openSheet(title, [{ l: 'السبب — صوّر الشاشة دي وابعتها', t: 'textarea', v: msg }], () => {}); }
+  catch (x) { toast(title); }
+}
+function pdfFail(e) { failBox('تعذّر توليد الـ PDF', e); }
+async function renderSheetJpeg(inner, opt) {
+  opt = opt || {};
+  const sc = opt.sc || 2;
+  const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-20000px;top:0;width:210mm;background:#fff';
+  host.innerHTML = '<div class="qsheet">' + inner + '</div>';
   document.body.appendChild(host);
-  const logo=host.querySelector('img.sh-logo');
-  if(logo){ try{ const b=await (await fetch('logo.png')).blob(); logo.src=await blobToDataURL(b); }catch(e){} }
-  try{ if(document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise(r=>setTimeout(r,700))]); }catch(e){}
-  await new Promise(r=>setTimeout(r,180));
-  const sheet=host.querySelector('.qsheet');
-  const W=Math.round(sheet.offsetWidth), H=Math.round(sheet.offsetHeight);
-  const sheetBox=sheet.getBoundingClientRect();
-  const pics=[];
-  for (const el of [...sheet.querySelectorAll('img')]) {
-    try { if (el.decode) await Promise.race([el.decode(), new Promise(r=>setTimeout(r,700))]); } catch(e) {}
-    const r=el.getBoundingClientRect();
-    if (!r.width || !r.height) continue;
-    const nw=el.naturalWidth||r.width, nh=el.naturalHeight||r.height;
-    const k=Math.min(r.width/nw, r.height/nh);
-    const w=nw*k, h=nh*k;
-    pics.push({ el, x:(r.left-sheetBox.left)+(r.width-w)/2, y:(r.top-sheetBox.top)+(r.height-h)/2, w, h });
+  try {
+    if (opt.noImages) {
+      [...host.querySelectorAll('img')].forEach(i => i.remove());
+    } else {
+      const logo = host.querySelector('img.sh-logo');
+      if (logo) {
+        try {
+          const b = await Promise.race([
+            fetch('logo.png').then(r => (r && r.ok) ? r.blob() : null),
+            new Promise(r => setTimeout(() => r(null), 2500))
+          ]);
+          if (b) logo.src = await blobToDataURL(b);
+        } catch (e) {}
+      }
+    }
+    try { if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 800))]); } catch (e) {}
+    await new Promise(r => setTimeout(r, 200));
+    const sheet = host.querySelector('.qsheet');
+    if (!sheet) throw new Error('الورقة مش موجودة');
+    const W = Math.round(sheet.offsetWidth), H = Math.round(sheet.offsetHeight);
+    if (!W || !H) throw new Error('مقاس الورقة صفر');
+    const box = sheet.getBoundingClientRect();
+    const pics = [];
+    if (!opt.noImages) {
+      for (const el of [...sheet.querySelectorAll('img')]) {
+        try { if (el.decode) await Promise.race([el.decode(), new Promise(r => setTimeout(r, 800))]); } catch (e) {}
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const nw = el.naturalWidth || r.width, nh = el.naturalHeight || r.height;
+        const k = Math.min(r.width / nw, r.height / nh);
+        pics.push({ el, x: (r.left - box.left) + (r.width - nw * k) / 2, y: (r.top - box.top) + (r.height - nh * k) / 2, w: nw * k, h: nh * k });
+      }
+    }
+    const cont = document.createElement('div');
+    cont.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+    const st = document.createElement('style'); st.textContent = css; cont.appendChild(st);
+    cont.appendChild(sheet.cloneNode(true));
+    const xhtml = new XMLSerializer().serializeToString(cont);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '"><foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' + xhtml + '</foreignObject></svg>';
+    const im = new Image();
+    await new Promise((res, rej) => {
+      const tm = setTimeout(() => rej(new Error('رسم الورقة خد وقت أطول من اللازم')), 15000);
+      im.onload = () => { clearTimeout(tm); res(); };
+      im.onerror = () => { clearTimeout(tm); rej(new Error('المتصفح رفض يرسم الورقة (SVG)')); };
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(W * sc); cv.height = Math.round(H * sc);
+    const cx = cv.getContext('2d');
+    if (!cx) throw new Error('الكانفس مش متاح');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.drawImage(im, 0, 0, cv.width, cv.height);
+    for (const pic of pics) { try { cx.drawImage(pic.el, pic.x * sc, pic.y * sc, pic.w * sc, pic.h * sc); } catch (e) {} }
+    let url = '';
+    try { url = cv.toDataURL('image/jpeg', 0.92); }
+    catch (e) { throw new Error('المتصفح منع قراءة الصورة (canvas tainted)'); }
+    if (!url || url.indexOf('data:image/jpeg') !== 0) throw new Error('الصورة ماطلعتش');
+    return { jpg: dataURLtoBytes(url), w: cv.width, h: cv.height };
+  } finally { try { host.remove(); } catch (e) {} }
+}
+async function pdfFromInner(inner) {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const tries = [{ sc: isIOS ? 1.6 : 2 }, { sc: 1.2 }, { sc: 1, noImages: true }];
+  let last = null;
+  for (let i = 0; i < tries.length; i++) {
+    try { const r = await renderSheetJpeg(inner, tries[i]); return jpegPdf(r.jpg, r.w, r.h); }
+    catch (e) { last = new Error('محاولة ' + (i + 1) + ' من ' + tries.length + ': ' + pdfMsg(e)); }
   }
-  const cont=document.createElement('div');
-  cont.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
-  const st=document.createElement('style'); st.textContent=css; cont.appendChild(st);
-  cont.appendChild(sheet.cloneNode(true));
-  const xhtml=new XMLSerializer().serializeToString(cont);
-  host.remove();
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+xhtml+'</foreignObject></svg>';
-  const im=new Image();
-  await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('svg render')); im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); });
-  const sc=2;
-  const cv=document.createElement('canvas'); cv.width=Math.round(W*sc); cv.height=Math.round(H*sc);
-  const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height);
-  cx.drawImage(im,0,0,cv.width,cv.height);
-  for (const pic of pics) { try { cx.drawImage(pic.el, pic.x*sc, pic.y*sc, pic.w*sc, pic.h*sc); } catch (e) {} }
-  const jpg=dataURLtoBytes(cv.toDataURL('image/jpeg',0.94));
-  return jpegPdf(jpg, cv.width, cv.height);
+  throw last || new Error('توليد الـ PDF فشل');
+}
+async function sharePdfBlob(blob, nm, title) {
+  try {
+    const file = new File([blob], nm, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: title || 'PDF' }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+  } catch (e) {}
+  try {
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, '_blank');
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 120000);
+    if (!w) downloadQ(nm, blob); else toast('الملف اتفتح — شاركه أو احفظه من العارض');
+  } catch (e) { downloadQ(nm, blob); }
 }
 async function shareQuotePdf(id){
   const q=quotes().find(x=>x.id===id); if(!q) return;
   toast('بنجهّز الـ PDF…');
-  try{
-    const blob=await quotePdfBlob(q);
-    const nm='Quotation_'+String(q.no||q.d||'').replace(/[^\w\u0600-\u06FF\-]/g,'-')+'.pdf';
-    const file=new File([blob], nm, {type:'application/pdf'});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:'عرض سعر'}); return; }
-    downloadQ(nm, blob); toast('الـ PDF اتحفظ');
-  }catch(e){ toast('تعذّر توليد الـ PDF'); }
+  let blob=null;
+  try{ blob=await quotePdfBlob(q); }catch(e){ pdfFail(e); return; }
+  const nm='Quotation_'+String(q.no||q.d||'').replace(/[^\w\u0600-\u06FF\-]/g,'-')+'.pdf';
+  await sharePdfBlob(blob, nm, 'عرض سعر');
 }
 
 function qSheetInner(q) {
@@ -1893,13 +1973,10 @@ async function eidPdf() {
   const rows = eidRows().sort((a, b) => (a.d || '').localeCompare(b.d || ''));
   const t = eidSums(rows), per = eidPeriod();
   toast('بنجهّز الـ PDF…');
-  try {
-    const blob = await eidPdfBlob(rows, t, per);
-    const nm = 'Abu-Geil_' + eidFileTag() + '.pdf';
-    const file = new File([blob], nm, { type: 'application/pdf' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'حساب عيد' }); return; }
-    downloadQ(nm, blob); toast('الـ PDF اتحفظ');
-  } catch (e) { toast('تعذّر توليد الـ PDF'); }
+  let blob = null;
+  try { blob = await eidPdfBlob(rows, t, per); }
+  catch (e) { pdfFail(e); return; }
+  await sharePdfBlob(blob, eidFileName('.pdf'), 'حساب عيد');
 }
 
 /* ============ sheet / forms ============ */
@@ -2296,7 +2373,7 @@ function exportCsv(kind) {
   try {
     const b = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(b); a.download = kind + '.csv';
+    a.href = URL.createObjectURL(b); a.download = (kind === 'eid') ? eidFileName('.csv') : kind + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
     toast('اتصدّر');
   } catch (e) { toast('التصدير مش متاح هنا، استخدم النسخة الاحتياطية'); }
@@ -2382,7 +2459,7 @@ function render() {
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'rent') html = vRent(p[1]);
     else if (p[0] === 'debt') html = vDebt();
-    else if (p[0] === 'eid') html = vEid();
+    else if (p[0] === 'eid') html = (p[1] === 'print') ? vEidPrint() : vEid();
     else if (p[0] === 'month') html = vMonth();
     else if (p[0] === 'more') html = vMore();
     else if (p[0] === 'quote') html = p[1] ? (p[2] === 'print' ? vQuotePrint(p[1]) : vQuote(p[1])) : vQuoteList();
