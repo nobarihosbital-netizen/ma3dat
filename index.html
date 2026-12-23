@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 127;
+const BUILD = 128;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3937,14 +3937,6 @@ function vExpPerson(pid) {
     </div>`;
   }).join('') || '<div class="empty">مفيش مصروفات</div>'}
   <div class="card tight"><div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه من جيبه</span><b class="num">${money(st.expTotal)}</b></div></div>
-  ${st.custodyRows.length ? `<div class="sec">فلوس بديتها له يصرفها (${st.custodyRows.length})</div>
-  <div class="card tight">
-    <div style="padding:8px 12px;font-size:11.5px;color:#5a6b80;line-height:1.7">الفلوس دي استلمها يصرف بيها — بتتحسب في كشفه بس، ومش مصروف على أي معدة.</div>
-    ${st.custodyRows.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
-      <div class="g"><b>فلوس بديتها له</b><span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}</span></div>
-      <div class="a num pos">${money(r.a)}</div></div>`).join('')}
-    <div class="kv" style="padding:10px 14px"><span>إجمالي اللي استلمه يصرفه</span><b class="num pos">${money(st.custodyTotal)}</b></div>
-  </div>` : ''}
   ${st.cashExps.length ? `<div class="sec">مدفوع له كاش على المصروفات (${st.cashExps.length})</div>
   <div class="card tight">
     <div style="padding:8px 12px;font-size:11.5px;color:#5a6b80;line-height:1.7">الفلوس دي أنا دفعتهاله كاش — المصروف متسجل على المعدة زي ما هو، ومش بتنزل على حسابه ولا بتتحسب عليه.</div>
@@ -4029,6 +4021,7 @@ function personLedger(pid, m) {
   st.exps.forEach(r => rows.push({ d: r.d || '', t: r.t || expType(r), kind: expType(r), eq: r.eq || '', due: +r.a || 0, paid: 0, id: r.id, src: 'exp' }));
   if (st.salary) rows.push({ d: (m ? m + '-01' : ((st.exps[0] || {}).d || today())), t: st.p.drv ? 'مرتب السواق عن أيام الشهر' : 'المرتب', kind: 'مرتب', eq: '', due: st.salary, paid: 0, src: 'sal' });
   st.pays.forEach(x => rows.push({ d: x.d || '', t: x.t || 'دفعة', kind: 'دفعة', eq: '', due: 0, paid: +x.a || 0, id: x.id, src: 'pay' }));
+  (st.custodyRows || []).forEach(r => rows.push({ d: r.d || '', t: r.t || 'فلوس بديتها له يصرفها', kind: 'بدية للصرف', eq: '', due: 0, paid: +r.a || 0, id: r.id, src: 'cust' }));
   rows.sort((a, b) => String(a.d).localeCompare(String(b.d)) || (a.src === 'pay' ? 1 : -1));
   let run = 0;
   rows.forEach(r => { run += r.due - r.paid; r.bal = run; });
