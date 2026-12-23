@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 84;
+const BUILD = 85;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4923,6 +4923,11 @@ function editEquipment(id) {
     e.share = v[1] === '' ? 50 : v[1];
     e.note = v[2];
     save(); toast('اتعدل'); render();
+  }, () => {
+    DB.equipment = DB.equipment.filter(x => x.id !== id);
+    DB.ledger = DB.ledger.filter(r => r.eq !== id);
+    DB.driverLines.forEach(l => { if (l.eq === id) l.eq = ''; });
+    toast('اتحذفت المعدة وحركاتها');
   });
 }
 function delEquipment(id) {
