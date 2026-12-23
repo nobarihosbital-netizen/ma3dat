@@ -51,20 +51,20 @@ a{color:inherit;text-decoration:none}
 .cl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cn{direction:ltr;unicode-bidi:isolate;color:#fff;text-decoration:none;font-variant-numeric:tabular-nums;flex:none}
 .iconbtn{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:8px 11px;font-size:15px;font-family:inherit}
-.wrap{padding:12px;max-width:900px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px}
+.wrap{padding:8px;max-width:900px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px;margin-bottom:7px}
 .card.tight{padding:0;overflow:hidden}
 .h{display:flex;align-items:baseline;gap:8px;margin:0 0 8px}
 .h .lbl{font-size:13px;color:var(--mut);flex:1}
-.h .val{font-size:20px;font-weight:700}
+.h .val{font-size:17px;font-weight:700}
 .grid{display:grid;gap:8px}
 .g2{grid-template-columns:1fr 1fr}
 .g3{grid-template-columns:1fr 1fr 1fr}
-.stat{background:#f7f9fa;border:1px solid var(--line);border-radius:11px;padding:8px 10px}
-.stat .k{font-size:11.5px;color:var(--mut);display:block}
-.stat .v{font-size:16px;font-weight:700;display:block;margin-top:1px}
+.stat{background:#f7f9fa;border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.stat .k{font-size:10px;color:var(--mut);display:block}
+.stat .v{font-size:13.5px;font-weight:700;display:block;margin-top:0}
 .stat.big{background:#fff}
-.stat.big .v{font-size:21px}
+.stat.big .v{font-size:16px}
 .pos{color:var(--pos)} .neg{color:var(--neg)} .warn{color:var(--warn)}
 .tile{display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
 .tile:last-child{border-bottom:0}
@@ -73,8 +73,8 @@ a{color:inherit;text-decoration:none}
 .tile .nm span{font-size:12px;color:var(--mut)}
 .tile .amt{text-align:left;font-weight:700;font-size:15px}
 .tile .amt small{display:block;font-weight:400;font-size:11.5px;color:var(--mut)}
-.sec{font-size:12.5px;color:var(--mut);margin:14px 4px 6px;font-weight:600;letter-spacing:.2px}
-.row{display:flex;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.sec{font-size:11px;color:var(--mut);margin:9px 4px 4px;font-weight:600;letter-spacing:.2px}
+.row{display:flex;gap:6px;align-items:center;padding:6px 9px;border-bottom:1px solid var(--line);font-size:12.5px}
 .row:last-child{border-bottom:0}
 .row .g{flex:1;min-width:0}
 .row .g b{display:block;font-weight:600}
@@ -127,7 +127,7 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 .toast.on{opacity:1}
 .warnbar{background:#fff4e5;border:1px solid #f0d3a8;color:#7a4a09;border-radius:11px;padding:9px 11px;font-size:12.5px;margin-bottom:10px}
 .empty{text-align:center;color:var(--mut);font-size:13px;padding:26px 10px}
-.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13.5px;border-bottom:1px dashed #e8edf0}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:12px;border-bottom:1px dashed #e8edf0}
 .kv:last-child{border-bottom:0}
 .kv b{font-variant-numeric:tabular-nums}
 .bar{height:6px;border-radius:4px;background:#e7ecef;overflow:hidden;margin-top:6px;display:flex}
@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 111;
+const BUILD = 113;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -417,6 +417,8 @@ const pshare = net => PARTNERS().map(x => ({ n: x.n, p: x.p, a: (net || 0) * x.p
 const coTaxOf = nm => (DB.coTax || {})[String(nm || '').trim()] || '';
 const setCoTax = (nm, no) => { const k = String(nm || '').trim(); if (!k) return; DB.coTax = DB.coTax || {}; if (String(no || '').trim()) DB.coTax[k] = String(no).trim(); };
 /* ربط الشركة بمعدة */
+function coKey(n) { return nmNorm(n).replace(/^(شركه|شركة|مؤسسه|مؤسسة)\s+/, '').trim(); }
+const coSame = (a, b) => { const x = String(a || ''), y = String(b || ''); if (!x || !y) return false; return x.trim() === y.trim() || coKey(x) === coKey(y); };
 const coEqOf = nm => (DB.coEq || {})[String(nm || '').trim()] || '';
 const setCoEq = (nm, eqId) => { const k = String(nm || '').trim(); if (!k) return; DB.coEq = DB.coEq || {}; if (eqId) DB.coEq[k] = eqId; else delete DB.coEq[k]; };
 const stats = id => {
@@ -947,7 +949,7 @@ function vCustOne(name) {
   st.remaining = st.billed - st.paid;
   const rows = mv.slice().reverse();
   const jsName = JSON.stringify(name).replace(/"/g, '&quot;');
-  const invs = (DB.invoices || []).filter(i => String(i.co || '').trim() === name);
+  const invs = (DB.invoices || []).filter(i => coSame(i.co, name));
   const invF = UI.coInvF || 'all';
   const invShow = invs.filter(i => invF === 'all' ? true : (invF === 'paid' ? i.st === 'paid' : i.st !== 'paid'));
   return hdr(name, 'كشف حساب الشركة', '#/cust') + `<div class="wrap">
@@ -2882,11 +2884,11 @@ function coNameAll() {
 }
 function custMoves(name, excludeId) {
   const mv = [];
-  (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(name || '').trim() && o.id !== excludeId)
+  (DB.compOpen || []).filter(o => coSame(o.name, name) && o.id !== excludeId)
     .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', info: !!o.info, t: 'رصيد افتتاحي' + (o.info ? ' (معلومة فقط)' : (o.inWorks !== false ? ' (محسوب على حساب الشركة — ومش مضاف للإيراد تاني)' : '')) + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
-  DB.ledger.filter(r => r.k === 'work' && (r.who || 'غير محدد') === name && r.id !== excludeId)
+  DB.ledger.filter(r => r.k === 'work' && coSame(r.who || 'غير محدد', name) && r.id !== excludeId)
     .forEach(r => mv.push({ id: r.id, d: r.d || '', k: 'work', t: r.t || 'شغل', eq: r.eq, a: +r.a || 0 }));
-  DB.collections.filter(c => c.cust === name && c.id !== excludeId)
+  DB.collections.filter(c => coSame(c.cust, name) && c.id !== excludeId)
     .forEach(c => mv.push({ id: c.id, d: c.d || '', k: 'pay', t: c.t || 'دفعة', m: c.m || 'cash', a: +c.a || 0 }));
   mv.sort((x, y) => String(x.d || '9999-99-99').localeCompare(String(y.d || '9999-99-99')) || (x.k === 'pay' ? 1 : 0) - (y.k === 'pay' ? 1 : 0));
   const cut = coCut(name);
@@ -5120,7 +5122,7 @@ function cosRows() {
   const names = coNameAll();
   names.forEach(n => {
     const st = custMoves(n);
-    const invs = (DB.invoices || []).filter(i => String(i.co || '').trim() === n);
+    const invs = (DB.invoices || []).filter(i => coSame(i.co, n));
     const eq = coEqOf(n);
     out.push({
       name: n, eq: eq, eqName: (eqById(eq) || {}).name || '',
