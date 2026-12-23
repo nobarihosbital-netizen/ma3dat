@@ -188,8 +188,11 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 .qsheet .sh-subj{margin-top:4mm;font-size:9.5pt}
 .qsheet .sh-intro{margin-top:1.5mm;font-size:9pt;color:#3c4a47;line-height:1.5}
 .qsheet .sh-tbl{width:100%;border-collapse:collapse;margin-top:4mm;font-size:9.5pt}
-.qsheet .sh-tbl th{background:#14284b;color:#fff;border:1px solid #14284b;padding:2.4mm 2mm;font-size:8.5pt;font-weight:700;line-height:1.3}
-.qsheet .sh-tbl td{border:1px solid #d5dde8;padding:2.2mm 2.5mm;vertical-align:middle;background:#fff}
+.qsheet .sh-tbl th{background:#14284b;color:#fff;border:1px solid #14284b;padding:1.2mm 1.6mm;font-size:7.4pt;font-weight:700;line-height:1.2}
+.qsheet .sh-tbl td{border:1px solid #d5dde8;padding:1mm 1.8mm;vertical-align:middle;background:#fff;font-size:8pt;line-height:1.25}
+.qsheet .sh-tbl td.num,.qsheet .sh-tbl th{white-space:nowrap}
+.qsheet .sh-tot td{padding:1.1mm 2mm;font-size:8.2pt}
+.qsheet .sh-meta{margin-top:2mm;gap:1.5mm}
 .qsheet .sh-tbl tbody tr:nth-child(even) td{background:#f3f6fa}
 .qsheet .sh-tbl .c{text-align:center}
 .qsheet .num{font-variant-numeric:tabular-nums;direction:ltr}
@@ -285,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 68;
+const BUILD = 69;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3847,7 +3850,7 @@ function drvRangeInner(id, f, t) {
         ${st.days.map((l, i) => `<tr>
           <td class="c num">${i + 1}</td>
           <td class="c num">${dmy(l.d)}</td>
-          <td class="c">${esc(kindOf(l))}${l.eq ? ' · ' + esc(eqName(l.eq)) : ''}</td>
+          <td class="c">${esc(kindOf(l))}</td>
           <td class="c num">${(l.from && l.to) ? (l.from + ' — ' + l.to) : '—'}</td>
           <td class="c num">${hrsBetween(l.from, l.to) == null ? '' : hrsBetween(l.from, l.to)}</td>
           <td class="c num">${(+l.ot ? money(l.ot) + ' × ' + money(l.r) : '')}</td>
