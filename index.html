@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 151;
+const BUILD = 152;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4528,8 +4528,6 @@ function profitInner() {
       ${row('السواقين', 'drv')}
       ${row('المصروفات', 'x')}
       ${row('صافي الربح', 'net', true)}
-      ${row('منه: الرصيد الافتتاحي (حتى تاريخه) / Opening balance', 'opNet')}
-      ${row('منه: حركة الفترة / Period movement', 'perNet')}
       ${p.shares.map(shareRow).join('')}
     </tbody></table>
     <div class="sh-tot"><table>
@@ -4573,8 +4571,6 @@ function vProfit() {
       ${row('السواقين', 'drv')}
       ${row('المصروفات', 'x')}
       ${row('صافي الربح', 'net', true)}
-      ${row('منه: الرصيد الافتتاحي (حتى تاريخه)', 'opNet')}
-      ${row('منه: حركة الفترة', 'perNet')}
       ${p.shares.map(sh => `<tr><td>نصيب ${esc(sh.n)} ${sh.p}%</td>${p.cols.map(() => '<td class="c num"></td>').join('')}<td class="c num">${money(sh.a)}</td></tr>`).join('')}
     </tbody></table></div>
   <div style="font-size:11.5px;color:#5a6b80;margin:6px 4px 0;line-height:1.8">إجمالي الأعمال = الرصيد الافتتاحي + حركة الفترة، وبيساوي رصيد المعدة اللي في الشاشة الرئيسية.</div>
@@ -4594,7 +4590,7 @@ function profitXlsx() {
     const p = profitCols(), R = p.d.R;
     const cols = [{ h: 'البند', w: 26 }].concat(p.cols.map(c => ({ h: c.name, w: 16, t: 'm' }))).concat([{ h: 'الإجمالي', w: 16, t: 'm' }]);
     const line = (lbl, key) => [lbl].concat(p.cols.map(c => c[key])).concat([p.tot[key]]);
-    const rows = [line('إجمالي الأعمال', 'w'), line('السواقين', 'drv'), line('المصروفات', 'x'), line('صافي الربح', 'net'), line('منه: الرصيد الافتتاحي (حتى تاريخه)', 'opNet'), line('منه: حركة الفترة', 'perNet')]
+    const rows = [line('إجمالي الأعمال', 'w'), line('السواقين', 'drv'), line('المصروفات', 'x'), line('صافي الربح', 'net'), ]
       .concat(p.shares.map(sh => ['نصيب ' + sh.n + ' ' + sh.p + '%'].concat(p.cols.map(() => '')).concat([sh.a])));
     previewBook('صافي الربح — ' + R.lbl, [{ name: 'صافي الربح', title: 'صافي الربح — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to), cols: cols, rows: rows, sums: [] }], 'صافي الربح - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
