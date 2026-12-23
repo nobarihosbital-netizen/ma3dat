@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 92;
+const BUILD = 93;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -408,6 +408,9 @@ const pshare = net => PARTNERS().map(x => ({ n: x.n, p: x.p, a: (net || 0) * x.p
 /* الرقم الضريبي لكل شركة */
 const coTaxOf = nm => (DB.coTax || {})[String(nm || '').trim()] || '';
 const setCoTax = (nm, no) => { const k = String(nm || '').trim(); if (!k) return; DB.coTax = DB.coTax || {}; if (String(no || '').trim()) DB.coTax[k] = String(no).trim(); };
+/* ربط الشركة بمعدة */
+const coEqOf = nm => (DB.coEq || {})[String(nm || '').trim()] || '';
+const setCoEq = (nm, eqId) => { const k = String(nm || '').trim(); if (!k) return; DB.coEq = DB.coEq || {}; if (eqId) DB.coEq[k] = eqId; else delete DB.coEq[k]; };
 const stats = id => {
   const rows = ledgerOf(id);
   const op = eqOpenOf(id);
@@ -643,7 +646,8 @@ function vEqList() {
       <b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span>${eqOpenOf(e.id) ? `<span style="color:#b8873a;font-weight:700">رصيد افتتاحي حتى ${dmy(eqOpenOf(e.id).until)} · صافي ${money((+eqOpenOf(e.id).w || 0) - (+eqOpenOf(e.id).d || 0) - (+eqOpenOf(e.id).x || 0))}</span>` : ''}</a>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
       <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · ${pshare(s.net).map(x => esc(x.n.split(' ')[0]) + ' ' + money(x.a)).join(' · ')}</small></div>
-      <span style="display:flex;gap:6px">
+      <span style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn ghost sm" onclick="event.preventDefault();editEqOpen('${e.id}')">رصيد افتتاحي</button>
         <button class="btn ghost sm" onclick="event.preventDefault();editEquipment('${e.id}')">تعديل الاسم</button>
         <button class="btn danger sm" onclick="event.preventDefault();delEquipment('${e.id}')">حذف</button>
       </span>
@@ -706,13 +710,13 @@ function vEq(id) {
       <div class="a num ${c.remaining > 0 ? 'warn' : 'pos'}">${money(c.remaining)}</div></a>`).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المتبقي على الشركات</span><b class="num warn">${money(cs.reduce((a, c) => a + c.remaining, 0))}</b></div>
   </div>` : ''; })()}
-  ${(() => { const rows = (DB.compOpen || []).filter(o => (+o.a || 0) > 0); if (!rows.length) return '';
-    return `<div class="sec">أرصدة افتتاحية على الشركات</div>
+  ${(() => { const linked = (DB.compOpen || []).filter(o => coEqOf(o.name) === id); if (!linked.length) return '';
+    return `<div class="sec">الشركات التابعة</div>
   <div class="card tight">
-    ${rows.map(o => `<a class="row" href="#/cust/${encodeURIComponent(o.name)}">
+    ${linked.map(o => `<a class="row" href="#/cust/${encodeURIComponent(o.name)}">
       <div class="g"><b>${esc(o.name)}</b><span>مستحق افتتاحي حتى ${dmy(o.until)} · المتبقي على الشركة ${money(custMoves(o.name).remaining)}</span></div>
       <div class="a num warn">${money(o.a)}</div></a>`).join('')}
-    <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق الافتتاحي على الشركات</span><b class="num warn">${money(compOpenSum())}</b></div>
+    <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق على الشركات التابعة</span><b class="num warn">${money(linked.reduce((s, o) => s + (+o.a || 0), 0))}</b></div>
   </div>`; })()}
   ${!secOn('drv') ? '' : (() => { const rows = eqDrvRows(id, UI.month || ''); const tot = rows.reduce((a, r) => a + r.total, 0);
     return `<div class="sec">كشف سواقين${UI.month ? ' — ' + mlbl(UI.month) : ' — كل الشهور'} (${rows.length})</div>
@@ -754,6 +758,7 @@ function vEq(id) {
   ${eqOpenRow(id)}
   <div class="inline" style="margin-bottom:8px">
     <button class="btn ghost sm" onclick="editEqOpen('${id}')">${eqOpenOf(id) ? 'تعديل الرصيد الافتتاحي' : 'رصيد افتتاحي'}</button>
+    <button class="btn ghost sm" onclick="editEqOpen('${id}')">رصيد افتتاحي</button>
     <button class="btn ghost sm" onclick="eqOpenImport()">استيراد أرصدة افتتاحية</button>
   </div>
   <div class="tabs">
@@ -912,6 +917,7 @@ function vCustOne(name) {
     </div>
     ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
     <div class="kv"><span>الرقم الضريبي</span><b class="num">${coTaxOf(name) ? esc(coTaxOf(name)) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoTax(${jsName})">تعديل</button></b></div>
+    <div class="kv"><span>المعدة</span><b>${coEqOf(name) && eqById(coEqOf(name)) ? esc(eqById(coEqOf(name)).name) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoLink(${jsName})">تعديل</button></b></div>
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="editPay(null,${jsName})">+ دفعة من الشركة</button>
       <button class="btn ghost sm" onclick="editCompOpen(null,${jsName})">+ رصيد افتتاحي</button>
@@ -1358,6 +1364,7 @@ function fixEqOpen(d) {
   let ch = false;
   if (!Array.isArray(d.eqOpen)) { d.eqOpen = []; ch = true; }
   if (!Array.isArray(d.compOpen)) { d.compOpen = []; ch = true; }
+  if (!d.coEq || typeof d.coEq !== 'object') { d.coEq = {}; ch = true; }
   return ch;
 }
 
@@ -4938,6 +4945,17 @@ function invImportDo() {
   toast('اتحفظت ' + ok.length + ' فاتورة');
 }
 
+/* ---------- ربط الشركة بمعدة ---------- */
+function editCoLink(name) {
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
+  openSheet('المعدة التابعة — ' + name, [
+    { l: 'المعدة', t: 'select', v: coEqOf(name), o: [['', 'بدون معدة']].concat(eqs.map(e => [e.id, e.name])) }
+  ], v => {
+    setCoEq(name, v[0]);
+    toast(v[0] ? 'اتربطت بـ ' + ((eqById(v[0]) || {}).name || '') : 'اتشال الربط');
+  });
+}
+
 /* ---------- الرقم الضريبي للشركة ---------- */
 function editCoTax(name) {
   openSheet('الرقم الضريبي — ' + name, [
@@ -4983,7 +5001,8 @@ function editCompOpen(id, name) {
     { l: 'حتى تاريخ', t: 'date', v: o.until || (mkey(today()) + '-01') },
     { l: 'المبلغ المستحق', t: 'num', v: o.a },
     { l: 'ملاحظة (اختياري)', t: 'text', v: o.note || '' },
-    { l: 'محسوب جوه الأعمال الافتتاحية (مش هيتضاف للإيراد)', t: 'check', v: o.inWorks !== false }
+    { l: 'محسوب جوه الأعمال الافتتاحية (مش هيتضاف للإيراد)', t: 'check', v: o.inWorks !== false },
+    { l: 'المعدة التابعة', t: 'select', v: coEqOf(o.name), o: [['', 'بدون معدة']].concat(DB.equipment.filter(e => e.mode === 'ledger').map(e => [e.id, e.name])) }
   ], v => {
     const nm = compOpenMatch(v[0]);
     if (!nm) { toast('اكتب اسم الشركة'); return; }
@@ -4991,6 +5010,7 @@ function editCompOpen(id, name) {
     DB.compOpen = DB.compOpen || [];
     const rec = { id: id || uid('CO'), name: nm, until: v[1], a: n2(v[2]), note: v[3] || '', inWorks: !!v[4] };
     if (id) Object.assign(DB.compOpen.find(x => x.id === id), rec); else DB.compOpen.push(rec);
+    setCoEq(nm, v[5]);
     toast('اتحفظ الرصيد الافتتاحي · ' + money(rec.a));
   }, id ? () => { DB.compOpen = (DB.compOpen || []).filter(x => x.id !== id); toast('اتشال الرصيد الافتتاحي'); } : null);
 }
