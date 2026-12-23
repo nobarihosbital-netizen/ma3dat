@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 125;
+const BUILD = 127;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -396,6 +396,7 @@ const eqOpenOf = id => (DB.eqOpen || []).find(o => o.eq === id) || null;
 /* التواريخ اللي بعد الرصيد الافتتاحي بس هي اللي بتتحسب */
 const eqCut = id => { const o = eqOpenOf(id); return (o && o.until) ? String(o.until) : ''; };
 const isPre = (d, cut) => !!(cut && d && String(d) <= cut);
+const isCustody = r => !!(r && r.cash === 'custody');
 const coCut = nm => {
   const ls = (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(nm || '').trim() && o.until);
   return ls.length ? ls.map(o => String(o.until)).sort().pop() : '';
@@ -443,8 +444,8 @@ const stats = id => {
   const dlAll = dlOf(id);
   const dl = (cut ? dlAll.filter(l => !isPre(l.d, cut)) : dlAll).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + (op ? (+op.d || 0) : 0);
   const d = dl + dm;
-  const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0) + (op ? (+op.x || 0) : 0);
-  const pre = { n: preRows.length, w: preRows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0), d: preRows.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0), x: preRows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0), dl: (cut ? dlAll.filter(l => isPre(l.d, cut)) : []).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) };
+  const x = rows.filter(r => r.k === 'expense' && !isCustody(r)).reduce((s, r) => s + (+r.a || 0), 0) + (op ? (+op.x || 0) : 0);
+  const pre = { n: preRows.length, w: preRows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0), d: preRows.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0), x: preRows.filter(r => r.k === 'expense' && !isCustody(r)).reduce((s, r) => s + (+r.a || 0), 0), dl: (cut ? dlAll.filter(l => isPre(l.d, cut)) : []).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) };
   return { w, d, dl, dm, x, net: w - d - x, op: op, cut: cut, pre: pre };
 };
 const eqTotal = () => {
@@ -713,7 +714,7 @@ function vEq(id) {
   let _run = _op ? ((+_op.w || 0) - (+_op.d || 0) - (+_op.x || 0)) : 0;
   const balMap = {};
   ledgerOf(id).filter(r => !isPre(r.d, _cut)).slice().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')) || String(a.id).localeCompare(String(b.id)))
-    .forEach(r => { if (r.k === 'expense' || r.k === 'driver') _run -= (+r.a || 0); else _run += (+r.a || 0); balMap[r.id] = _run; });
+    .forEach(r => { if (!isCustody(r)) { if (r.k === 'expense' || r.k === 'driver') _run -= (+r.a || 0); else _run += (+r.a || 0); } balMap[r.id] = _run; });
   return hdr(e.name, e.note || '') + `<div class="wrap">
   ${monthSel()}
   ${eqPickers(id)}
@@ -811,7 +812,7 @@ function vEq(id) {
         const pre = isPre(r.d, cutNow);
         if (pre) { o.pn++; o.psum += (+r.a || 0); } else {
           o.n++; o.sum += (+r.a || 0);
-          if (r.k === 'expense') o.out += (+r.a || 0); else o.inn += (+r.a || 0);
+          if (isCustody(r)) { } else if (r.k === 'expense') o.out += (+r.a || 0); else o.inn += (+r.a || 0);
         }
         o.rs.push(r);
       });
@@ -823,7 +824,7 @@ function vEq(id) {
           <div class="a num">${money(o.inn - o.out)}</div></div>
         ${on ? o.rs.map(r => `<div class="row" style="background:#f5f8fc" onclick="${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">
           <div style="width:4px;height:26px;border-radius:3px;background:${KIND[r.k][1]}"></div>
-          <div class="g"><b style="font-weight:600">${esc(r.k === 'work' ? (r.who || 'بدون عميل') : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
+          <div class="g"><b style="font-weight:600">${esc(r.k === 'work' ? (r.who || 'بدون عميل') : isCustody(r) ? 'فلوس بديتها له يصرفها — مش مصروف على المعدة' : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
             <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}${isPre(r.d, eqCut(id)) ? ' · <b style="color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</b>' : ' · <b>الرصيد ' + money(balMap[r.id] || 0) + '</b>'}</span></div>
           <button class="btn ghost sm" style="width:auto;padding:4px 10px;margin-left:6px" onclick="event.stopPropagation();${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">تعديل</button>
           <div class="a num ${r.k === 'expense' ? 'neg' : ''}" style="${isPre(r.d, eqCut(id)) ? 'opacity:.55;text-decoration:line-through' : ''}">${money(r.a)}</div></div>`).join('') : ''}`;
@@ -2969,7 +2970,7 @@ function editPay(id, co) {
 /* ---------- مصروفات المعدات ---------- */
 function expByType(id) {
   const m = new Map();
-  DB.ledger.filter(r => r.eq === id && r.k === 'expense').forEach(r => {
+  DB.ledger.filter(r => r.eq === id && r.k === 'expense' && !isCustody(r)).forEach(r => {
     const t = expType(r);
     m.set(t, (m.get(t) || 0) + (+r.a || 0));
   });
@@ -3108,10 +3109,10 @@ function eqSheetInner(id) {
   const pre = all.filter(r => isPre(r.d, cut)).slice().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
   const opNet = op ? ((+op.w || 0) - (+op.d || 0) - (+op.x || 0)) : 0;
   let run = opNet;
-  period.forEach(r => { run += (r.k === 'expense' || r.k === 'driver') ? -(+r.a || 0) : (+r.a || 0); r._bal = run; });
+  period.forEach(r => { if (!isCustody(r)) run += (r.k === 'expense' || r.k === 'driver') ? -(+r.a || 0) : (+r.a || 0); r._bal = run; });
   const sumW = period.filter(r => r.k === 'work').reduce((a, r) => a + (+r.a || 0), 0);
   const sumD = period.filter(r => r.k === 'driver').reduce((a, r) => a + (+r.a || 0), 0);
-  const sumX = period.filter(r => r.k === 'expense').reduce((a, r) => a + (+r.a || 0), 0);
+  const sumX = period.filter(r => r.k === 'expense' && !isCustody(r)).reduce((a, r) => a + (+r.a || 0), 0);
   const preSum = pre.reduce((a, r) => a + (+r.a || 0), 0);
   return `${shHead()}
     <div class="sh-title">كشف حساب معدة — ${esc(e.name)}</div>
@@ -3241,7 +3242,7 @@ async function eqXlsx(id) {
     let runX = opNet;
     const xrows = rows.map(r => {
       const counted = !isPre(r.d, cut);
-      if (counted) runX += (r.k === 'expense' || r.k === 'driver') ? -(+r.a || 0) : (+r.a || 0);
+      if (counted && !isCustody(r)) runX += (r.k === 'expense' || r.k === 'driver') ? -(+r.a || 0) : (+r.a || 0);
       return [r.d, KIND_AR[r.k] || r.k, r.k === 'expense' ? expType(r) : '', (r.k === 'work' ? (r.who || '') + (r.t ? ' — ' + r.t : '') : (r.t || '')), (+r.a || 0), counted ? runX : '', counted ? 'محسوبة' : 'قبل الرصيد الافتتاحي — مش محسوبة'];
     });
     const sh1 = {
@@ -3756,7 +3757,9 @@ function personStmt(pid, m) {
     }
     return r.by === pid ? r : null;
   }).filter(Boolean);
-  const exps = mineExp.filter(r => r.cash !== '1')
+  const custodyRows = mineExp.filter(r => r.cash === 'custody');
+  const custodyTotal = custodyRows.reduce((s2, r) => s2 + (+r.a || 0), 0);
+  const exps = mineExp.filter(r => r.cash !== '1' && r.cash !== 'custody')
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
   const cashExps = mineExp.filter(r => r.cash === '1')
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
@@ -3766,9 +3769,9 @@ function personStmt(pid, m) {
   const salary = p.drv ? dm.due : (+p.salary || 0);
   const pays = (DB.personPays || []).filter(x => x.pid === pid && (!m || mkey(x.d) === m))
     .sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
-  const paid = pays.reduce((s, x) => s + (+x.a || 0), 0) + (p.drv ? dm.paid : 0);
+  const paid = pays.reduce((s, x) => s + (+x.a || 0), 0) + (p.drv ? dm.paid : 0) + custodyTotal;
   const due = expTotal + salary;
-  return { p: p, exps: exps, expTotal: expTotal, cashExps: cashExps, cashTotal: cashTotal, salary: salary, dm: dm, pays: pays, paid: paid, due: due, rem: due - paid };
+  return { p: p, exps: exps, expTotal: expTotal, cashExps: cashExps, cashTotal: cashTotal, custodyRows: custodyRows, custodyTotal: custodyTotal, salary: salary, dm: dm, pays: pays, paid: paid, due: due, rem: due - paid };
 }
 function expMonthNav(m) {
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
@@ -3848,7 +3851,7 @@ function editPerson(id) {
 function vExp() {
   const m = UI.expM || '';
   const rows = expFiltered().sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
-  const tot = rows.reduce((s, r) => s + (+r.a || 0), 0);
+  const tot = rows.filter(r => !isCustody(r)).reduce((s, r) => s + (+r.a || 0), 0);
   const pName = id => (personById(id) || {}).name || 'بدون';
   return hdr('المصروفات', 'مين دفع ومن جيبه') + `<div class="wrap">
   <div class="card">
@@ -3887,7 +3890,7 @@ function vExp() {
     return `<div class="sec" style="display:flex;justify-content:space-between"><span>${dmy(g[0])} · ${g[1].length} ${pl(g[1].length, ['بند', 'بندين', 'بنود', 'بند'])}</span><span class="num">${money(dayTot)}</span></div>
     <div class="card tight">
       ${g[1].map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
-        <div class="g"><b>${esc(r.t || expType(r))}</b><span>${esc(expType(r))} · دفعها ${esc(pName(r.by))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
+        <div class="g"><b>${esc(r.t || expType(r))}</b><span>${isCustody(r) ? 'بدية للصرف — مش مصروف على المعدة' : esc(expType(r))} · دفعها ${esc(pName(r.by))}${r.eq && eqById(r.eq) ? ' · ' + esc(eqById(r.eq).name) : ''}</span></div>
         <div class="a num neg">${money(r.a)}</div></div>`).join('')}
     </div>`;
   }).join('') || '<div class="empty">مفيش مصروفات في الفترة دي</div>'}
@@ -3934,6 +3937,14 @@ function vExpPerson(pid) {
     </div>`;
   }).join('') || '<div class="empty">مفيش مصروفات</div>'}
   <div class="card tight"><div class="kv" style="padding:10px 14px"><span>إجمالي اللي دفعه من جيبه</span><b class="num">${money(st.expTotal)}</b></div></div>
+  ${st.custodyRows.length ? `<div class="sec">فلوس بديتها له يصرفها (${st.custodyRows.length})</div>
+  <div class="card tight">
+    <div style="padding:8px 12px;font-size:11.5px;color:#5a6b80;line-height:1.7">الفلوس دي استلمها يصرف بيها — بتتحسب في كشفه بس، ومش مصروف على أي معدة.</div>
+    ${st.custodyRows.map(r => `<div class="row" onclick="editExpenseTab('${r.id}')">
+      <div class="g"><b>فلوس بديتها له</b><span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}</span></div>
+      <div class="a num pos">${money(r.a)}</div></div>`).join('')}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي اللي استلمه يصرفه</span><b class="num pos">${money(st.custodyTotal)}</b></div>
+  </div>` : ''}
   ${st.cashExps.length ? `<div class="sec">مدفوع له كاش على المصروفات (${st.cashExps.length})</div>
   <div class="card tight">
     <div style="padding:8px 12px;font-size:11.5px;color:#5a6b80;line-height:1.7">الفلوس دي أنا دفعتهاله كاش — المصروف متسجل على المعدة زي ما هو، ومش بتنزل على حسابه ولا بتتحسب عليه.</div>
@@ -3980,7 +3991,7 @@ function expRowsTable(rows) {
 function expTabInner() {
   const m = UI.expM || '';
   const rows = expFiltered().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
-  const tot = rows.reduce((s, r) => s + (+r.a || 0), 0);
+  const tot = rows.filter(r => !isCustody(r)).reduce((s, r) => s + (+r.a || 0), 0);
   return `${shHead()}
     <div class="sh-title">كشف المصروفات${m ? ' · ' + mlbl(m) : ''}</div>
     <div class="sh-meta">
@@ -4157,7 +4168,8 @@ function expFormRender() {
     </div>
     <div style="margin-top:8px"><label>الفلوس دي جت منين؟</label><select id="xf_cash" onchange="EXF.cash=this.value">
       <option value="" ${EXF.cash !== 'cash' ? 'selected' : ''}>دفعها من جيبه — تتحسب على حسابه</option>
-      <option value="cash" ${EXF.cash === 'cash' ? 'selected' : ''}>أنا دفعتهاله كاش — مش تتحسب على حسابه</option>
+      <option value="cash" ${EXF.cash === 'cash' ? 'selected' : ''}>أنا دفعتهاله كاش — مصروف على المعدة، مش محسوب عليه</option>
+      <option value="custody" ${EXF.cash === 'custody' ? 'selected' : ''}>فلوس بديتها له يصرفها — تتحسب في كشفه بس، ومش مصروف على المعدة</option>
     </select></div>
     <div style="font-size:11px;color:#5a6b80;margin:4px 4px 0;line-height:1.6">لو المصروف أصلاً متسجل وانت بس سلمته الفلوس، عدّل نفس المصروف واختار «كاش» — مش بتسجل مصروف تاني.</div>
     <div style="margin-top:8px"><label>المعدة (اختياري)</label><select id="xf_eq" onchange="EXF.eq=this.value">
@@ -4198,7 +4210,7 @@ function expFormSave() {
   if (!items.length) { toast('اكتب بند واحد على الأقل'); return; }
   let n = 0;
   items.forEach((r, i) => {
-    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.eq || '', who: '', cash: EXF.cash === 'cash' ? '1' : '' };
+    const o = { d: EXF.d, t: r.t || expType({ c: r.c }), a: n2(r.a), k: 'expense', c: r.c || 'غير ذلك', by: EXF.by || '', eq: EXF.cash === 'custody' ? '' : (EXF.eq || ''), who: '', cash: EXF.cash === 'custody' ? 'custody' : (EXF.cash === 'cash' ? '1' : '') };
     if (i === 0 && EXF.editId) { Object.assign(DB.ledger.find(x => x.id === EXF.editId), o); }
     else { DB.ledger.push(Object.assign({ id: uid('L') }, o)); }
     n++;
@@ -4212,7 +4224,7 @@ function editExpenseTab(id) {
     const r = DB.ledger.find(x => x.id === id);
     if (!r) return;
     expFormOpen(r.d, r.by, r.eq, [{ t: r.t, a: r.a, c: expType(r) }], id);
-    EXF.cash = r.cash === '1' ? 'cash' : '';
+    EXF.cash = r.cash === 'custody' ? 'custody' : (r.cash === '1' ? 'cash' : '');
   } else {
     expFormOpen(today(), UI.expBy || '', '', null, '');
   }
@@ -4390,10 +4402,10 @@ function repData() {
   const led = ledAll.filter(r => !preRow(r));
   const preRowsL = ledAll.filter(preRow);
   const preWork = preRowsL.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
-  const preExp = preRowsL.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0);
+  const preExp = preRowsL.filter(r => r.k === 'expense' && !isCustody(r)).reduce((s, r) => s + (+r.a || 0), 0);
   const preDrv = preRowsL.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
   const work = led.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
-  const expRows = led.filter(r => r.k === 'expense');
+  const expRows = led.filter(r => r.k === 'expense' && !isCustody(r));
   const exp = expRows.reduce((s, r) => s + (+r.a || 0), 0);
   const drvManual = led.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
   const dlsAll = DB.driverLines.filter(l => inRep(l.d));
@@ -4412,7 +4424,7 @@ function repData() {
   const invTot = invs.reduce((s, i) => s + invTotal(i).gross, 0);
   const eqs = DB.equipment.filter(e => e.mode === 'ledger').map(e => {
     const w = led.filter(r => r.eq === e.id && r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0);
-    const x = led.filter(r => r.eq === e.id && r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0);
+    const x = led.filter(r => r.eq === e.id && r.k === 'expense' && !isCustody(r)).reduce((s, r) => s + (+r.a || 0), 0);
     const dl = dDay.filter(l => l.eq === e.id).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0)
       + led.filter(r => r.eq === e.id && r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
     const days = dDay.filter(l => l.eq === e.id).length;
@@ -4438,7 +4450,7 @@ function repData() {
   const coList = Object.keys(cos).map(k => cos[k]).filter(o => o.w || o.paid).sort((a, b) => (b.w - b.paid) - (a.w - a.paid));
   const net = work - drvSal - drvExp - exp;
   const months = {};
-  led.forEach(r => { const k = mkey(r.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; if (r.k === 'work') months[k].w += (+r.a || 0); if (r.k === 'expense') months[k].x += (+r.a || 0); });
+  led.forEach(r => { const k = mkey(r.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; if (r.k === 'work') months[k].w += (+r.a || 0); if (r.k === 'expense' && !isCustody(r)) months[k].x += (+r.a || 0); });
   dDay.forEach(l => { const k = mkey(l.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; months[k].dl = (months[k].dl || 0) + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0); });
   const monthList = Object.keys(months).sort().map(k => months[k]);
   /* أرصدة افتتاحية كأساس — مش داخلة في حركة الفترة */
