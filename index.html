@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 144;
+const BUILD = 145;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4399,20 +4399,35 @@ function inRep(d) {
   return (!R.from || s >= R.from) && (!R.to || s <= R.to);
 }
 
-/* ---------- تقرير صافي الربح ---------- */
-function profitRows() {
+/* ---------- تقرير صافي الربح (إجمالي: افتتاحي + حركة الفترة) ---------- */
+function profitCols() {
   const d = repData();
-  const rows = d.eqs.map(e => ({ name: e.name, w: e.w, drv: e.d, x: e.x, net: e.net, pct: e.w ? (e.net / e.w) * 100 : null }));
-  if (d.unlWork || d.unlDrv || d.unlExp) rows.push({ name: 'بدون معدة مرتبطة', w: d.unlWork, drv: d.unlDrv, x: d.unlExp, net: d.unlWork - d.unlDrv - d.unlExp, pct: d.unlWork ? ((d.unlWork - d.unlDrv - d.unlExp) / d.unlWork) * 100 : null });
-  const tot = { w: d.work, drv: d.drvSal + d.drvExp, x: d.exp, net: d.net };
-  tot.pct = tot.w ? (tot.net / tot.w) * 100 : null;
-  return { rows: rows, tot: tot, d: d };
+  const cols = d.eqs.map(e => {
+    const op = eqOpenOf(e.id) || { w: 0, d: 0, x: 0 };
+    const w = Math.round((+op.w || 0) + e.w);
+    const drv = Math.round((+op.d || 0) + e.d);
+    const x = Math.round((+op.x || 0) + e.x);
+    return { id: e.id, name: e.name, w: w, drv: drv, x: x, net: w - drv - x };
+  });
+  if (d.unlWork || d.unlDrv || d.unlExp) {
+    const w = d.unlWork, drv = d.unlDrv, x = d.unlExp;
+    cols.push({ id: '', name: 'بدون معدة', w: w, drv: drv, x: x, net: w - drv - x });
+  }
+  const tot = {
+    w: cols.reduce((a, c) => a + c.w, 0),
+    drv: cols.reduce((a, c) => a + c.drv, 0),
+    x: cols.reduce((a, c) => a + c.x, 0),
+    net: cols.reduce((a, c) => a + c.net, 0)
+  };
+  const shares = pshare(tot.net);
+  return { cols: cols, tot: tot, shares: shares, d: d };
 }
 function pctTxt(p) { return (p == null || isNaN(p)) ? '—' : (Math.round(p * 10) / 10) + '%'; }
 function profitInner() {
-  const p = profitRows(), d = p.d, R = d.R;
-  const rows = p.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="c num">${money(r.w)}</td><td class="c num">${money(r.drv)}</td><td class="c num">${money(r.x)}</td><td class="c num"><b>${money(r.net)}</b></td><td class="c num">${pctTxt(r.pct)}</td></tr>`).join('');
-  const tot = `<tr style="background:#eef3f9;font-weight:800"><td>الإجمالي</td><td class="c num">${money(p.tot.w)}</td><td class="c num">${money(p.tot.drv)}</td><td class="c num">${money(p.tot.x)}</td><td class="c num">${money(p.tot.net)}</td><td class="c num">${pctTxt(p.tot.pct)}</td></tr>`;
+  const p = profitCols(), d = p.d, R = d.R;
+  const head = `<tr><th>البند</th>${p.cols.map(c => `<th>${esc(c.name)}</th>`).join('')}<th>الإجمالي</th></tr>`;
+  const row = (lbl, key, bold) => `<tr${bold ? ' style="background:#eef3f9;font-weight:800"' : ''}><td>${lbl}</td>${p.cols.map(c => `<td class="c num">${money(c[key])}</td>`).join('')}<td class="c num">${money(p.tot[key])}</td></tr>`;
+  const shareRow = sh => `<tr><td>نصيب ${esc(sh.n)} ${sh.p}% / Partner Share</td>${p.cols.map(() => '<td class="c num"></td>').join('')}<td class="c num">${money(sh.a)}</td></tr>`;
   return `${shHead()}
     <div class="sh-title">صافي الربح — ${esc(R.lbl)}</div>
     <div class="sh-meta">
@@ -4420,25 +4435,29 @@ function profitInner() {
       <div><span>لـ / To</span><b class="num">${dmy(R.to)}</b></div>
       <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
     </div>
-    <div class="sh-sub">صافي الربح لكل معدة / Net profit by equipment</div>
-    <table class="sh-tbl"><thead><tr><th>المعدة</th><th>الأعمال</th><th>سواقين</th><th>مصروفات</th><th>صافي الربح</th><th>نسبة الربح</th></tr></thead>
-    <tbody>${rows || '<tr><td class="c" colspan="6">مفيش معدات</td></tr>'}${tot}</tbody></table>
+    <div class="sh-sub">صافي الربح لكل معدة — إجمالي الأعمال ناقص السواقين والمصروفات / Net profit</div>
+    <table class="sh-tbl"><thead>${head}</thead><tbody>
+      ${row('إجمالي الأعمال', 'w')}
+      ${row('السواقين', 'drv')}
+      ${row('المصروفات', 'x')}
+      ${row('صافي الربح', 'net', true)}
+      ${p.shares.map(shareRow).join('')}
+    </tbody></table>
     <div class="sh-tot"><table>
-      <tr><td>الأعمال / Revenue</td><td class="c num">${money(d.work)}</td></tr>
-      <tr><td>مرتبات السواقين / Drivers pay</td><td class="c num">${money(d.drvSal)}</td></tr>
-      <tr><td>مصروفات دفعها السواقين / Driver expenses</td><td class="c num">${money(d.drvExp + (d.drvExpFromExp || 0))}</td></tr>
-      <tr><td>مصروفات المعدات / Equipment expenses</td><td class="c num">${money(d.expNoDrv == null ? d.exp : d.expNoDrv)}</td></tr>
-      <tr class="main"><td>صافي الربح / Net profit</td><td class="c num">${money(d.net)}</td></tr>
-      <tr><td>نسبة الربح من الأعمال / Margin</td><td class="c num">${pctTxt(p.tot.pct)}</td></tr>
-      ${d.preCount ? `<tr><td>حركات قبل الرصيد الافتتاحي (مش محسوبة)</td><td class="c num">${money(d.preNet)}</td></tr>` : ''}
+      <tr><td>إجمالي الأعمال / Total works</td><td class="c num">${money(p.tot.w)}</td></tr>
+      <tr><td>السواقين / Drivers</td><td class="c num">${money(p.tot.drv)}</td></tr>
+      <tr><td>المصروفات / Expenses</td><td class="c num">${money(p.tot.x)}</td></tr>
+      <tr class="main"><td>صافي الربح / Net profit</td><td class="c num">${money(p.tot.net)}</td></tr>
+      ${p.shares.map(sh => `<tr class="sub"><td>نصيب ${esc(sh.n)} ${sh.p}% / Partner Share</td><td class="c num">${money(sh.a)}</td></tr>`).join('')}
     </table></div>
     ${shSign()}
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
 }
 function vProfit() {
   const R = repRange();
-  const p = profitRows();
+  const p = profitCols();
   const chip = (k, l) => `<button class="${(UI.repRange || 'month') === k ? 'on' : ''}" onclick="UI.repRange='${k}';render()">${l}</button>`;
+  const row = (lbl, key, bold) => `<tr${bold ? ' style="background:#eef3f9;font-weight:800"' : ''}><td>${lbl}</td>${p.cols.map(c => `<td class="c num">${money(c[key])}</td>`).join('')}<td class="c num">${money(p.tot[key])}</td></tr>`;
   return hdr('صافي الربح', R.lbl, '#/rep') + `<div class="wrap">
   <div class="tabs">${chip('year', 'السنة')}${chip('month', 'الشهر ده')}${chip('prev', 'الشهر اللي فات')}${chip('custom', 'من تاريخ لتاريخ')}</div>
   ${(UI.repRange === 'custom') ? `<div class="card">
@@ -4451,19 +4470,23 @@ function vProfit() {
   <div class="card">
     <div class="h"><span class="lbl">صافي الربح</span><span class="val num ${p.tot.net < 0 ? 'neg' : 'pos'}">${money(p.tot.net)}</span></div>
     <div class="grid g3">
-      <div class="stat"><span class="k">الأعمال</span><span class="v num">${money(p.tot.w)}</span></div>
-      <div class="stat"><span class="k">سواقين</span><span class="v num">${money(p.tot.drv)}</span></div>
-      <div class="stat"><span class="k">مصروفات</span><span class="v num">${money(p.tot.x)}</span></div>
+      <div class="stat"><span class="k">إجمالي الأعمال</span><span class="v num">${money(p.tot.w)}</span></div>
+      <div class="stat"><span class="k">السواقين</span><span class="v num">${money(p.tot.drv)}</span></div>
+      <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(p.tot.x)}</span></div>
     </div>
-    <div class="kv"><span>نسبة الربح من الأعمال</span><b class="num">${pctTxt(p.tot.pct)}</b></div>
+    ${p.shares.map(sh => `<div class="kv"><span>نصيب ${esc(sh.n)} (${sh.p}%)</span><b class="num">${money(sh.a)}</b></div>`).join('')}
   </div>
-  <div class="sec">صافي الربح لكل معدة</div>
-  <div class="card tight"><table class="sh-tbl">
-    <thead><tr><th>المعدة</th><th>الأعمال</th><th>سواقين</th><th>مصروفات</th><th>صافي الربح</th><th>النسبة</th></tr></thead>
+  <div class="sec">صافي الربح لكل معدة — إجمالي</div>
+  <div class="card tight" style="overflow:auto"><table class="sh-tbl">
+    <thead><tr><th>البند</th>${p.cols.map(c => `<th>${esc(c.name)}</th>`).join('')}<th>الإجمالي</th></tr></thead>
     <tbody>
-      ${p.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="c num">${money(r.w)}</td><td class="c num">${money(r.drv)}</td><td class="c num">${money(r.x)}</td><td class="c num"><b>${money(r.net)}</b></td><td class="c num">${pctTxt(r.pct)}</td></tr>`).join('') || '<tr><td class="c" colspan="6">مفيش معدات</td></tr>'}
-      <tr style="background:#eef3f9;font-weight:800"><td>الإجمالي</td><td class="c num">${money(p.tot.w)}</td><td class="c num">${money(p.tot.drv)}</td><td class="c num">${money(p.tot.x)}</td><td class="c num">${money(p.tot.net)}</td><td class="c num">${pctTxt(p.tot.pct)}</td></tr>
+      ${row('إجمالي الأعمال', 'w')}
+      ${row('السواقين', 'drv')}
+      ${row('المصروفات', 'x')}
+      ${row('صافي الربح', 'net', true)}
+      ${p.shares.map(sh => `<tr><td>نصيب ${esc(sh.n)} ${sh.p}%</td>${p.cols.map(() => '<td class="c num"></td>').join('')}<td class="c num">${money(sh.a)}</td></tr>`).join('')}
     </tbody></table></div>
+  <div style="font-size:11.5px;color:#5a6b80;margin:6px 4px 0;line-height:1.8">إجمالي الأعمال = الرصيد الافتتاحي + حركة الفترة، وبيساوي رصيد المعدة اللي في الشاشة الرئيسية.</div>
   <div class="inline" style="margin-top:10px">
     <button class="btn" onclick="profitPdf()">معاينة وPDF</button>
     <button class="btn ghost" onclick="profitXlsx()">إكسل</button>
@@ -4477,18 +4500,14 @@ async function profitPdf() {
 }
 function profitXlsx() {
   try {
-    const p = profitRows(), R = p.d.R;
-    const s1 = {
-      name: 'صافي الربح', title: 'صافي الربح — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to),
-      cols: [{ h: 'المعدة', w: 28 }, { h: 'الأعمال', w: 15, t: 'm' }, { h: 'سواقين', w: 14, t: 'm' }, { h: 'مصروفات', w: 14, t: 'm' }, { h: 'صافي الربح', w: 16, t: 'm' }, { h: 'نسبة الربح', w: 12, t: 'n' }],
-      rows: p.rows.map(r => [r.name, r.w, r.drv, r.x, r.net, (r.pct == null ? '' : Math.round(r.pct * 10) / 10) / 100])
-        .concat([['الإجمالي', p.tot.w, p.tot.drv, p.tot.x, p.tot.net, (p.tot.pct == null ? '' : Math.round(p.tot.pct * 10) / 10) / 100]]),
-      sums: [1, 2, 3, 4]
-    };
-    previewBook('صافي الربح — ' + R.lbl, [s1], 'صافي الربح - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
+    const p = profitCols(), R = p.d.R;
+    const cols = [{ h: 'البند', w: 26 }].concat(p.cols.map(c => ({ h: c.name, w: 16, t: 'm' }))).concat([{ h: 'الإجمالي', w: 16, t: 'm' }]);
+    const line = (lbl, key) => [lbl].concat(p.cols.map(c => c[key])).concat([p.tot[key]]);
+    const rows = [line('إجمالي الأعمال', 'w'), line('السواقين', 'drv'), line('المصروفات', 'x'), line('صافي الربح', 'net')]
+      .concat(p.shares.map(sh => ['نصيب ' + sh.n + ' ' + sh.p + '%'].concat(p.cols.map(() => '')).concat([sh.a])));
+    previewBook('صافي الربح — ' + R.lbl, [{ name: 'صافي الربح', title: 'صافي الربح — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to), cols: cols, rows: rows, sums: [] }], 'صافي الربح - ' + String(R.from) + ' لـ ' + String(R.to) + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
-
 function repData() {
   const R = repRange();
   const preRow = r => !!(r.eq && isPre(r.d, eqCut(r.eq)));
