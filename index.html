@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 55;
+const BUILD = 56;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3575,6 +3575,7 @@ function expFormSave() {
     else { DB.ledger.push(Object.assign({ id: uid('L') }, o)); }
     n++;
   });
+  closeSheet();
   save(); rerender();
   toast('اتحفظ ' + n + ' بند');
 }
