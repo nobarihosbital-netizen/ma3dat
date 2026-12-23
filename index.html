@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 99;
+const BUILD = 100;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -527,7 +527,7 @@ const custRows = () => {
     o.billed += r.a; o.n++; map.set(k, o);
   });
   DB.collections.forEach(c => { const o = map.get(c.cust) || { name: c.cust, billed: 0, collected: 0, n: 0 }; o.collected += c.a; map.set(c.cust, o); });
-  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; if (op.info) o.info = (o.info || 0) + (+op.a || 0); else o.billed += (+op.a || 0); map.set(k, o); });
+  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; if (op.info || op.inWorks !== false) o.info = (o.info || 0) + (+op.a || 0); else o.billed += (+op.a || 0); map.set(k, o); });
   return Array.from(map.values()).sort((a, b) => (b.billed - b.collected) - (a.billed - a.collected));
 };
 const monthsList = () => {
@@ -2842,7 +2842,7 @@ function confirmBox(html, onOk) {
 function custMoves(name, excludeId) {
   const mv = [];
   (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(name || '').trim() && o.id !== excludeId)
-    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', info: !!o.info, t: 'رصيد افتتاحي' + (o.info ? ' (معلومة فقط)' : '') + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
+    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', info: !!o.info || o.inWorks !== false, t: 'رصيد افتتاحي' + (o.info ? ' (معلومة فقط)' : (o.inWorks !== false ? ' (محسوب جوه الأعمال — مش مستحق زيادة)' : '')) + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
   DB.ledger.filter(r => r.k === 'work' && (r.who || 'غير محدد') === name && r.id !== excludeId)
     .forEach(r => mv.push({ id: r.id, d: r.d || '', k: 'work', t: r.t || 'شغل', eq: r.eq, a: +r.a || 0 }));
   DB.collections.filter(c => c.cust === name && c.id !== excludeId)
@@ -4248,6 +4248,7 @@ function repData() {
   const monthList = Object.keys(months).sort().map(k => months[k]);
   /* أرصدة افتتاحية كأساس — مش داخلة في حركة الفترة */
   const openLs = (DB.eqOpen || []).filter(o => o.until && String(o.until) <= String(R.to || '9999-12-31'));
+  const openInPeriod = openLs.filter(o => String(o.until) >= String(R.from || '0000-01-01'));
   const openSum = {
     n: openLs.length,
     until: openLs.length ? openLs.map(o => String(o.until)).sort().pop() : '',
@@ -4258,7 +4259,15 @@ function repData() {
   const moves = led.length + dls.length;
   const preNet = preWork - preDrv - preDrvDays - preExp;
   const preCount = preRowsL.length + dlsAll.filter(l => l.eq && isPre(l.d, eqCut(l.eq))).length;
-  return { R, work, exp, expByT, expRows, drvSal, drvExp, drvAdv, drvPaid, paidCo, invs, invTot, eqs, perDrv, coList, net, monthList, dDay, openSum, moves, preNet: preNet, preCount: preCount, preWork: preWork, preExp: preExp, preDrv: preDrv + preDrvDays };
+  const R2 = x => Math.round((+x || 0));
+  const openNet = R2(openSum.w - openSum.d - openSum.x);
+  const netR = R2(net);
+  const eqsR = eqs.map(e => {
+    const op = eqOpenOf(e.id);
+    const oNet = (op && op.until && String(op.until) <= String(R.to || '9999-12-31')) ? R2((+op.w || 0) - (+op.d || 0) - (+op.x || 0)) : 0;
+    return Object.assign({}, e, { w: R2(e.w), d: R2(e.d), x: R2(e.x), net: R2(e.net), o: oNet, netAll: R2(e.net) + oNet });
+  });
+  return { R, work: R2(work), exp: R2(exp), expByT, expRows, drvSal: R2(drvSal), drvExp: R2(drvExp), drvAdv: R2(drvAdv), drvPaid: R2(drvPaid), paidCo: R2(paidCo), invs, invTot: R2(invTot), eqs: eqsR, perDrv, coList, net: netR, monthList, dDay, openSum, openInPeriod, moves, preNet: R2(preNet), preCount: preCount, preWork: R2(preWork), preExp: R2(preExp), preDrv: R2(preDrv + preDrvDays), openNet: openNet, currentBal: R2(openNet + netR) };
 }
 function vRep() {
   const R = repRange();
@@ -4282,8 +4291,9 @@ function vRep() {
     </div>
     ${pshare(d.net).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
     <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
-    ${d.openSum.n ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>أرصدة افتتاحية (أساس — مش داخلة في حركة الفترة)</span><b class="num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</b></div>` : ''}
+    ${d.openNet ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>الأساس الافتتاحي (داخل الفترة)</span><b class="num">${money(d.openNet)}</b></div>` : ''}
     ${d.preCount ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي (مش محسوبة) — ${d.preCount} حركة</span><b class="num">${money(d.preNet)}</b></div>` : ''}
+    <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">الرصيد الحالي = الأساس + صافي حركات الفترة</span><b class="num" style="font-size:15px">${money(d.currentBal)}</b></div>
   </div>
   ${!d.moves ? `<div class="card" style="border-color:#e8c98a;background:#fffdf6">
     <div style="font-weight:800;color:#8a6d2f">مفيش حركات مسجلة في الفترة دي</div>
@@ -4293,15 +4303,15 @@ function vRep() {
       ${d.openSum.n ? 'الأرصدة الافتتاحية مسجلة كأساس (' + money(d.openSum.w - d.openSum.d - d.openSum.x) + ') ومش بتتحسب مع حركة الفترة.' : ''}
     </div></div>` : ''}
   ${d.openSum.n ? `<div class="card" style="background:#f7f9fc">
-    <div class="kv"><span>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} — أساس مش داخل في التقرير</span><b class="num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</b></div>
-    <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(d.openSum.w)} · سواقين ${money(d.openSum.d)} · مصروفات ${money(d.openSum.x)} — بتتضاف على حركات الفترة اللي بعد تاريخ الرصيد بس، عشان ما يحصلش ازدواج.</div>
+    <div class="kv"><span>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} — أساس داخل حساب الفترة</span><b class="num">${money(d.openNet)}</b></div>
+    <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(Math.round(d.openSum.w))} · سواقين ${money(Math.round(d.openSum.d))} · مصروفات ${money(Math.round(d.openSum.x))} — الحركات اللي قبل التاريخ ده مش بتتحسب تاني، واللي بعده بتتضاف عليه.</div>
   </div>` : ''}
   <div class="sec">الأقسام اللي تدخل في التقرير</div>
   <div class="tabs" style="margin-bottom:8px">${REP_SECS.map(s => `<button class="${repOn(s[0]) ? 'on' : ''}" onclick="UI.repSec=UI.repSec||{};UI.repSec.${s[0]}=${repOn(s[0]) ? 0 : 1};render()">${s[1]}</button>`).join('')}</div>
   <div class="sec">المعدات</div>
   <div class="card tight">
     ${d.eqs.map(e => `<a class="tile" href="#/eq/${e.id}">
-      <div class="nm"><b>${esc(e.name)}</b><span>أعمال ${money(e.w)} · سواقين ${money(e.d)} · مصروفات ${money(e.x)}</span></div>
+      <div class="nm"><b>${esc(e.name)}</b><span>أعمال ${money(e.w)} · سواقين ${money(e.d)} · مصروفات ${money(e.x)}${e.o ? ' · رصيد افتتاحي ' + money(e.o) : ''}</span></div>
       <div class="amt num ${e.net < 0 ? 'neg' : ''}">${money(e.net)}<small>صافي</small></div></a>`).join('') || '<div class="empty">مفيش معدات</div>'}
   </div>
   <div class="inline" style="margin-top:10px">
@@ -4340,7 +4350,9 @@ function repInner() {
       <tr><td>مدفوعات الشركات / Collections</td><td class="c num">${money(d.paidCo)}</td></tr>
       <tr><td>فواتير / Invoices</td><td class="c num">${money(d.invTot)} (${d.invs.length})</td></tr>
       ${pshare(d.net).map(x => `<tr class="sub"><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
-      ${d.openSum && d.openSum.n ? `<tr><td>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} (أساس — مش داخلة) / Opening (basis, excluded)</td><td class="c num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</td></tr>` : ''}
+      ${d.openNet ? `<tr><td>الأساس الافتتاحي حتى ${dmy(d.openSum.until)} (داخل الفترة) / Opening basis</td><td class="c num">${money(d.openNet)}</td></tr>` : ''}
+      ${d.preCount ? `<tr><td>حركات قبل الرصيد الافتتاحي (مش محسوبة) / Before opening (excluded)</td><td class="c num">${money(d.preNet)}</td></tr>` : ''}
+      <tr class="main"><td>الرصيد الحالي = الأساس + صافي حركات الفترة / Current balance</td><td class="c num">${money(d.currentBal)}</td></tr>
       ${d.moves ? '' : '<tr><td>مفيش حركات مسجلة في الفترة / No entries in period</td><td class="c num"></td></tr>'}
     </table></div>
     ${shSign()}
@@ -4356,7 +4368,7 @@ function repXlsx() {
     const s1 = {
       name: 'ملخص', title: 'تقرير — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to),
       cols: [{ h: 'البند', w: 30 }, { h: 'القيمة', w: 16, t: 'm' }],
-      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot]].concat(pshare(d.net).map(x => ['نصيب ' + x.n + ' ' + x.p + '%', x.a])).concat(d.openSum && d.openSum.n ? [['أرصدة افتتاحية (أساس — مش داخلة)', d.openSum.w - d.openSum.d - d.openSum.x]] : []),
+      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot]].concat(pshare(d.net).map(x => ['نصيب ' + x.n + ' ' + x.p + '%', x.a])).concat(d.openNet ? [['الأساس الافتتاحي (داخل الفترة)', d.openNet]] : []).concat([['الرصيد الحالي = الأساس + صافي حركات الفترة', d.currentBal]]),
       sums: [1]
     };
     const s2 = {
