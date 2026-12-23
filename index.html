@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 46;
+const BUILD = 47;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -513,12 +513,14 @@ function vEq(id) {
   const e = eqById(id); if (!e) return vEqList();
   const s = eqStatsSel(id);
   const KINDOK = { work: 'work', driver: 'drv', expense: 'exp' };
-  let rows = ledgerOf(id).filter(r => inMonth(r.d) && secOn(KINDOK[r.k] || 'work'));
+  let rows = ledgerOf(id).filter(r => inMonth(r.d) && secOn(KINDOK[r.k] || 'work')
+    && (!UI.eqCo || (r.k === 'work' && (r.who || '') === UI.eqCo)));
   if (UI.eqFilter !== 'all') rows = rows.filter(r => r.k === UI.eqFilter);
   rows = rows.slice().sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.id.localeCompare(a.id));
   const KIND = { work: ['أعمال', '#1f4e79'], driver: ['سائق', '#a2540f'], expense: ['مصروف', '#b3261e'] };
   return hdr(e.name, e.note || '') + `<div class="wrap">
   ${monthSel()}
+  ${eqPickers(id)}
   ${secChips(['work', 'drv', 'exp'])}
   <div class="card">
     <div class="grid g2">
@@ -557,7 +559,7 @@ function vEq(id) {
       <button class="btn ghost sm" onclick="eqDrvXlsx('${id}')">إكسل</button>
     </div>
   </div>`; })()}
-  ${!secOn('drv') ? '' : (() => { const dl = dlOf(id); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
+  ${!secOn('drv') ? '' : (() => { const dl = dlOf(id).filter(l => !UI.eqDrv || l.drv === UI.eqDrv); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
   <div class="card tight">
     ${dl.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => {
       const nm = (DB.drivers.find(x => x.id === l.drv) || {}).name || '';
@@ -2648,7 +2650,7 @@ function eqSheetInner(id) {
   const s = eqStatsSel(id);
   const by = secOn('exp') ? expByType(id) : [];
   const KINDOK = { work: 'work', driver: 'drv', expense: 'exp' };
-  const rows = ledgerOf(id).filter(r => secOn(KINDOK[r.k] || 'work')).slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
+  const rows = ledgerOf(id).filter(r => secOn(KINDOK[r.k] || 'work') && (!s.co || (r.k === 'work' && (r.who || '') === s.co))).slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
   return `${shHead()}
     <div class="sh-title">كشف حساب معدة — ${esc(e.name)}</div>
     <div class="sh-meta">
@@ -3068,7 +3070,8 @@ function vQuick(id) {
 /* ---------- كشف سواقين المعدة في شهر ---------- */
 function eqDrvRows(id, m) {
   const map = new Map();
-  DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k) && (!m || mkey(l.d) === m))
+  const dr = UI.eqDrv || '';
+  DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k) && (!m || mkey(l.d) === m) && (!dr || l.drv === dr))
     .forEach(l => {
       const o = map.get(l.drv) || { drv: l.drv, name: (DB.drivers.find(x => x.id === l.drv) || {}).name || '', days: 0, hrs: 0, otH: 0, daily: 0, otAmt: 0, total: 0 };
       const d = +l.daily || 0, ot = +l.ot || 0, r = +l.r || 0;
@@ -3161,12 +3164,36 @@ function secChips(keys) {
 }
 function eqStatsSel(id) {
   const s = stats(id);
-  const w = secOn('work') ? s.w : 0;
-  const dl = secOn('drv') ? s.dl : 0;
-  const dm = secOn('drv') ? s.dm : 0;
-  const d = dl + dm;
+  const co = UI.eqCo || '', dr = UI.eqDrv || '';
+  let w = secOn('work') ? s.w : 0;
+  let dl = secOn('drv') ? s.dl : 0;
+  let dm = secOn('drv') ? s.dm : 0;
   const x = secOn('exp') ? s.x : 0;
-  return { w: w, dl: dl, dm: dm, d: d, x: x, net: w - d - x, full: s };
+  if (co) w = DB.ledger.filter(r => r.eq === id && r.k === 'work' && (r.who || '') === co).reduce((a, r) => a + (+r.a || 0), 0);
+  if (dr) {
+    dl = DB.driverLines.filter(l => l.eq === id && l.drv === dr && (l.k === 'day' || l.k === 'add' || !l.k))
+      .reduce((a, l) => a + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0);
+    dm = 0;
+  }
+  const d = dl + dm;
+  return { w: w, dl: dl, dm: dm, d: d, x: x, net: w - d - x, full: s, co: co, dr: dr };
+}
+
+
+/* ---------- اختيار سواق/شركة جوه كشف المعدة ---------- */
+function eqPickers(id) {
+  const drs = DB.drivers;
+  const cos = Array.from(new Set(DB.ledger.filter(r => r.eq === id && r.k === 'work' && r.who).map(r => r.who)));
+  return `<div class="qbar2" style="margin-bottom:8px">
+    <div><label>السواق</label><select onchange="UI.eqDrv=this.value;render()">
+      <option value="">كل السواقين</option>
+      ${drs.map(d => `<option value="${esc(d.id)}" ${UI.eqDrv === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+    </select></div>
+    <div><label>الشركة</label><select onchange="UI.eqCo=this.value;render()">
+      <option value="">كل الشركات</option>
+      ${cos.map(c => `<option value="${esc(c)}" ${UI.eqCo === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+    </select></div>
+  </div>`;
 }
 
 /* ============ sheet / forms ============ */
