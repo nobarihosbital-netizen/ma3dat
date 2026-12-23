@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 93;
+const BUILD = 95;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -393,10 +393,18 @@ const eqById = id => DB.equipment.find(e => e.id === id);
 const ledgerOf = id => DB.ledger.filter(r => r.eq === id);
 const dlOf = id => DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k));
 const eqOpenOf = id => (DB.eqOpen || []).find(o => o.eq === id) || null;
+/* التواريخ اللي بعد الرصيد الافتتاحي بس هي اللي بتتحسب */
+const eqCut = id => { const o = eqOpenOf(id); return (o && o.until) ? String(o.until) : ''; };
+const isPre = (d, cut) => !!(cut && d && String(d) <= cut);
+const coCut = nm => {
+  const ls = (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(nm || '').trim() && o.until);
+  return ls.length ? ls.map(o => String(o.until)).sort().pop() : '';
+};
 /* أرصدة افتتاحية للشركات: مستحق فقط — مش إيراد */
 const compOpenOf = nm => (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(nm || '').trim());
-const compOpenSum = () => (DB.compOpen || []).reduce((s, o) => s + (+o.a || 0), 0);
-const compOpenExtra = () => (DB.compOpen || []).filter(o => o.inWorks === false).reduce((s, o) => s + (+o.a || 0), 0);
+const compOpenSum = () => (DB.compOpen || []).filter(o => !o.info).reduce((s, o) => s + (+o.a || 0), 0);
+const compOpenInfoSum = () => (DB.compOpen || []).filter(o => o.info).reduce((s, o) => s + (+o.a || 0), 0);
+const compOpenExtra = () => (DB.compOpen || []).filter(o => o.inWorks === false && !o.info).reduce((s, o) => s + (+o.a || 0), 0);
 /* الشركاء: الصافي بيتقسم على اتنين — النسب من الإعدادات */
 const PARTNERS = () => {
   const c = DB.cfg || {};
@@ -412,14 +420,19 @@ const setCoTax = (nm, no) => { const k = String(nm || '').trim(); if (!k) return
 const coEqOf = nm => (DB.coEq || {})[String(nm || '').trim()] || '';
 const setCoEq = (nm, eqId) => { const k = String(nm || '').trim(); if (!k) return; DB.coEq = DB.coEq || {}; if (eqId) DB.coEq[k] = eqId; else delete DB.coEq[k]; };
 const stats = id => {
-  const rows = ledgerOf(id);
   const op = eqOpenOf(id);
+  const cut = eqCut(id);
+  const all = ledgerOf(id);
+  const rows = cut ? all.filter(r => !isPre(r.d, cut)) : all;
+  const preRows = cut ? all.filter(r => isPre(r.d, cut)) : [];
   const w = rows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0) + (op ? (+op.w || 0) : 0);
   const dm = rows.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0);
-  const dl = dlOf(id).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + (op ? (+op.d || 0) : 0);
+  const dlAll = dlOf(id);
+  const dl = (cut ? dlAll.filter(l => !isPre(l.d, cut)) : dlAll).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) + (op ? (+op.d || 0) : 0);
   const d = dl + dm;
   const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0) + (op ? (+op.x || 0) : 0);
-  return { w, d, dl, dm, x, net: w - d - x, op: op };
+  const pre = { n: preRows.length, w: preRows.filter(r => r.k === 'work').reduce((s, r) => s + (+r.a || 0), 0), d: preRows.filter(r => r.k === 'driver').reduce((s, r) => s + (+r.a || 0), 0), x: preRows.filter(r => r.k === 'expense').reduce((s, r) => s + (+r.a || 0), 0), dl: (cut ? dlAll.filter(l => isPre(l.d, cut)) : []).reduce((s, l) => s + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0) };
+  return { w, d, dl, dm, x, net: w - d - x, op: op, cut: cut, pre: pre };
 };
 const eqTotal = () => {
   const ids = DB.equipment.filter(e => e.mode === 'ledger').map(e => e.id);
@@ -514,7 +527,7 @@ const custRows = () => {
     o.billed += r.a; o.n++; map.set(k, o);
   });
   DB.collections.forEach(c => { const o = map.get(c.cust) || { name: c.cust, billed: 0, collected: 0, n: 0 }; o.collected += c.a; map.set(c.cust, o); });
-  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; o.billed += (+op.a || 0); map.set(k, o); });
+  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; if (op.info) o.info = (o.info || 0) + (+op.a || 0); else o.billed += (+op.a || 0); map.set(k, o); });
   return Array.from(map.values()).sort((a, b) => (b.billed - b.collected) - (a.billed - a.collected));
 };
 const monthsList = () => {
@@ -696,6 +709,7 @@ function vEq(id) {
       <div class="stat"><span class="k">نصيب ${esc(PARTNERS()[1].n.split(' ')[0])} (${PARTNERS()[1].p}%)</span><span class="v num">${money(pshare(s.net)[1].a)}</span></div>
     </div>
     <div style="font-size:11.5px;color:var(--mut);margin-top:8px">السائق: أيام مسجلة ${money(s.dl)}${s.dm ? ' · حركات يدوية ' + money(s.dm) : ''} — السلف مش بتتخصم من المعدة</div>
+    ${s.full && s.full.pre && (s.full.pre.n || s.full.pre.dl) ? `<div style="font-size:11.5px;color:#b3261e;margin-top:4px;font-weight:700">قبل الرصيد الافتتاحي (حتى ${dmy(s.full.cut)}) — مش محسوبة: ${s.full.pre.n} حركة · أعمال ${money(s.full.pre.w)} · سائق ${money(s.full.pre.d + s.full.pre.dl)} · مصروفات ${money(s.full.pre.x)}</div>` : ''}
     ${expByType(id).length ? `<div style="font-size:11.5px;color:var(--mut);margin-top:4px">${expByType(id).map(b => esc(b[0]) + ' ' + money(b[1])).join(' · ')}</div>` : ''}
     <div class="inline" style="margin-top:10px">
       <button class="btn ghost sm" onclick="editExpense(null,'${id}')">+ مصروف</button>
@@ -716,7 +730,8 @@ function vEq(id) {
     ${linked.map(o => `<a class="row" href="#/cust/${encodeURIComponent(o.name)}">
       <div class="g"><b>${esc(o.name)}</b><span>مستحق افتتاحي حتى ${dmy(o.until)} · المتبقي على الشركة ${money(custMoves(o.name).remaining)}</span></div>
       <div class="a num warn">${money(o.a)}</div></a>`).join('')}
-    <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق على الشركات التابعة</span><b class="num warn">${money(linked.reduce((s, o) => s + (+o.a || 0), 0))}</b></div>
+    <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق على الشركات التابعة</span><b class="num warn">${money(linked.filter(o => !o.info).reduce((s, o) => s + (+o.a || 0), 0))}</b></div>
+    ${linked.filter(o => o.info).length ? `<div style="padding:0 14px 10px;font-size:11.5px;color:#5a6b80">منها معلومة فقط ${money(linked.filter(o => o.info).reduce((s, o) => s + (+o.a || 0), 0))} — مش داخلة في الأرصدة</div>` : ''}
   </div>`; })()}
   ${!secOn('drv') ? '' : (() => { const rows = eqDrvRows(id, UI.month || ''); const tot = rows.reduce((a, r) => a + r.total, 0);
     return `<div class="sec">كشف سواقين${UI.month ? ' — ' + mlbl(UI.month) : ' — كل الشهور'} (${rows.length})</div>
@@ -749,7 +764,7 @@ function vEq(id) {
         <div class="g"><b>${esc(o.name)} ${on ? '▴' : '▾'}</b><span>${o.days} ${pl(o.days, ['يوم', 'يومين', 'أيام', 'يوم'])} · ${money(o.hrs)} ساعة${o.ot ? ' · إضافي ' + money(o.ot) : ''}</span></div>
         <div class="a num">${money(o.tot)}</div></div>
       ${on ? o.ls.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => `<div class="row" style="background:#f5f8fc" onclick="editDLine('${l.id}')">
-        <div class="g" style="padding-right:14px"><b style="font-weight:600">${dmy(l.d)}</b><span>${(l.from && l.to) ? (l.from + ' – ' + l.to) : (l.off || l.dtag === 'o' ? 'بدون شغل' : 'يوم كامل')}${(+l.ot || 0) ? ' · ' + money(l.ot) + ' س إضافي' : ''}</span></div>
+        <div class="g" style="padding-right:14px"><b style="font-weight:600">${dmy(l.d)}</b><span>${(l.from && l.to) ? (l.from + ' – ' + l.to) : (l.off || l.dtag === 'o' ? 'بدون شغل' : 'يوم كامل')}${(+l.ot || 0) ? ' · ' + money(l.ot) + ' س إضافي' : ''}${isPre(l.d, eqCut(id)) ? ' · <b style="color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</b>' : ''}</span></div>
         <div class="a num">${money((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</div></div>`).join('') : ''}`;
     }).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي مرتبات الأيام</span><b class="num">${money(s.dl)}</b></div>
@@ -783,8 +798,8 @@ function vEq(id) {
         ${on ? o.rs.map(r => `<div class="row" style="background:#f5f8fc" onclick="${r.k === 'expense' ? "editExpense('" + r.id + "')" : "editLedger('" + r.id + "')"}">
           <div style="width:4px;height:26px;border-radius:3px;background:${KIND[r.k][1]}"></div>
           <div class="g"><b style="font-weight:600">${esc(r.k === 'work' ? (r.who || 'بدون عميل') : r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND[r.k][0])}</b>
-            <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}</span></div>
-          <div class="a num ${r.k === 'expense' ? 'neg' : ''}">${money(r.a)}</div></div>`).join('') : ''}`;
+            <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}${isPre(r.d, eqCut(id)) ? ' · <b style="color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</b>' : ''}</span></div>
+          <div class="a num ${r.k === 'expense' ? 'neg' : ''}" style="${isPre(r.d, eqCut(id)) ? 'opacity:.55;text-decoration:line-through' : ''}">${money(r.a)}</div></div>`).join('') : ''}`;
       }).join('');
     })()
       : '<div class="empty">مفيش حركات في الفترة دي</div>'}
@@ -871,18 +886,28 @@ function vCust() {
     <div class="g"><b>${esc(r.name)}</b><span>${r.n} ${pl(r.n, ['شغلانة', 'شغلانتين', 'شغلانات', 'شغلانة'])} · محصل ${money(r.collected)}</span></div>
     <div class="a num ${r.billed - r.collected > 0 ? 'warn' : 'pos'}">${money(r.billed - r.collected)}</div></a>`).join('')}
   </div>
-  <div class="sec">أرصدة افتتاحية للشركات</div>
+  <div class="sec">أرصدة افتتاحية — مستحق بيتحسب في الأرصدة</div>
   <div class="card tight">
-    ${(DB.compOpen || []).length ? (DB.compOpen || []).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || ''))).map(o => {
+    ${(() => { const ls = (DB.compOpen || []).filter(o => !o.info).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || '')));
+      return (ls.length ? ls.map(o => {
       const paidOpen = custMoves(o.name).paid;
       return `<div class="row" onclick="editCompOpen('${o.id}')">
-      <div class="g"><b>${esc(o.name)}</b><span>حتى ${dmy(o.until)} · ${o.inWorks === false ? 'مش جوه الأعمال الافتتاحية' : 'محسوب جوه الأعمال الافتتاحية'}${o.note ? ' · ' + esc(o.note) : ''}${paidOpen ? ' · محصل منها ' + money(paidOpen) : ''}</span></div>
-      <div class="a num warn">${money(o.a)}</div></div>`; }).join('') : '<div class="empty">مفيش أرصدة افتتاحية للشركات</div>'}
+      <div class="g"><b>${esc(o.name)}</b><span>حتى ${dmy(o.until)} · ${o.inWorks === false ? 'مش جوه الأعمال الافتتاحية' : 'محسوب جوه الأعمال الافتتاحية'}${coEqOf(o.name) && eqById(coEqOf(o.name)) ? ' · ' + esc(eqById(coEqOf(o.name)).name) : ''}${o.note ? ' · ' + esc(o.note) : ''}${paidOpen ? ' · محصل منها ' + money(paidOpen) : ''}</span></div>
+      <div class="a num warn">${money(o.a)}</div></div>`; }).join('') : '<div class="empty">مفيش أرصدة مستحقة متسجلة</div>'); })()}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المستحق الافتتاحي</span><b class="num warn">${money(compOpenSum())}</b></div>
     <div class="inline" style="padding:10px 12px">
       <button class="btn ghost sm" onclick="editCompOpen(null)">+ رصيد افتتاحي لشركة</button>
       <button class="btn ghost sm" onclick="eqOpenImport('co')">استيراد أرصدة افتتاحية للشركات</button>
     </div>
+  </div>
+  <div class="sec">أرصدة افتتاحية — متسجل للمعلومة فقط</div>
+  <div class="card tight">
+    ${(() => { const ls = (DB.compOpen || []).filter(o => o.info).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || '')));
+      return (ls.length ? ls.map(o => `<div class="row" onclick="editCompOpen('${o.id}')">
+      <div class="g"><b>${esc(o.name)} <span class="chip no">معلومة فقط</span></b><span>حتى ${dmy(o.until)}${coEqOf(o.name) && eqById(coEqOf(o.name)) ? ' · ' + esc(eqById(coEqOf(o.name)).name) : ''}${o.note ? ' · ' + esc(o.note) : ''} · مش داخل في الأرصدة</span></div>
+      <div class="a num">${money(o.a)}</div></div>`).join('') : '<div class="empty">مفيش شركات متسجلة للمعلومة</div>'); })()}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي المعلومة فقط</span><b class="num">${money(compOpenInfoSum())}</b></div>
+    <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="quickCoAdd()">+ شركة (معلومة فقط)</button></div>
   </div>
   <div class="sec">تحصيلات ودفعات</div>
   <div class="card tight">
@@ -916,6 +941,7 @@ function vCustOne(name) {
       <div class="stat"><span class="k">المتبقي</span><span class="v num ${st.remaining > 0 ? 'warn' : 'pos'}">${money(st.remaining)}</span></div>
     </div>
     ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
+    ${stFull.infoAmt ? `<div class="kv"><span>متسجل للمعلومة فقط (مش داخل في الأرصدة)</span><b class="num">${money(stFull.infoAmt)}</b></div>` : ''}
     <div class="kv"><span>الرقم الضريبي</span><b class="num">${coTaxOf(name) ? esc(coTaxOf(name)) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoTax(${jsName})">تعديل</button></b></div>
     <div class="kv"><span>المعدة</span><b>${coEqOf(name) && eqById(coEqOf(name)) ? esc(eqById(coEqOf(name)).name) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoLink(${jsName})">تعديل</button></b></div>
     <div class="inline" style="margin-top:10px">
@@ -2811,18 +2837,22 @@ function confirmBox(html, onOk) {
 function custMoves(name, excludeId) {
   const mv = [];
   (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(name || '').trim() && o.id !== excludeId)
-    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', t: 'رصيد افتتاحي' + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
+    .forEach(o => mv.push({ id: o.id, d: o.until || '', k: 'open', info: !!o.info, t: 'رصيد افتتاحي' + (o.info ? ' (معلومة فقط)' : '') + (o.note ? ' — ' + o.note : ''), a: +o.a || 0 }));
   DB.ledger.filter(r => r.k === 'work' && (r.who || 'غير محدد') === name && r.id !== excludeId)
     .forEach(r => mv.push({ id: r.id, d: r.d || '', k: 'work', t: r.t || 'شغل', eq: r.eq, a: +r.a || 0 }));
   DB.collections.filter(c => c.cust === name && c.id !== excludeId)
     .forEach(c => mv.push({ id: c.id, d: c.d || '', k: 'pay', t: c.t || 'دفعة', m: c.m || 'cash', a: +c.a || 0 }));
   mv.sort((x, y) => String(x.d || '9999-99-99').localeCompare(String(y.d || '9999-99-99')) || (x.k === 'pay' ? 1 : 0) - (y.k === 'pay' ? 1 : 0));
+  const cut = coCut(name);
+  mv.forEach(x => { if (!x.info && x.k !== 'open') x.pre = isPre(x.d, cut); });
   let run = 0;
-  mv.forEach(x => { run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
-  const billed = mv.filter(x => x.k !== 'pay').reduce((s, x) => s + x.a, 0);
-  const paid = mv.filter(x => x.k === 'pay').reduce((s, x) => s + x.a, 0);
-  const openAmt = mv.filter(x => x.k === 'open').reduce((s, x) => s + x.a, 0);
-  return { moves: mv, billed, paid, openAmt, remaining: billed - paid, nWork: mv.filter(x => x.k === 'work').length, nPay: mv.filter(x => x.k === 'pay').length };
+  mv.forEach(x => { if (!x.info && !x.pre) run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
+  const billed = mv.filter(x => x.k !== 'pay' && !x.info && !x.pre).reduce((s, x) => s + x.a, 0);
+  const paid = mv.filter(x => x.k === 'pay' && !x.pre).reduce((s, x) => s + x.a, 0);
+  const openAmt = mv.filter(x => x.k === 'open' && !x.info).reduce((s, x) => s + x.a, 0);
+  const infoAmt = mv.filter(x => x.info).reduce((s, x) => s + x.a, 0);
+  const preAmt = mv.filter(x => x.pre).reduce((s, x) => s + x.a, 0);
+  return { moves: mv, billed, paid, openAmt, infoAmt, preAmt, cut: cut, remaining: billed - paid, nWork: mv.filter(x => x.k === 'work').length, nPay: mv.filter(x => x.k === 'pay').length };
 }
 
 function editPay(id, co) {
@@ -2927,12 +2957,14 @@ function custMovesSel(name) {
   const full = custMoves(name);
   const mv = full.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
   let run = 0;
-  mv.forEach(x => { run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
+  mv.forEach(x => { if (!x.info && !x.pre) run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
   return {
     moves: mv,
-    billed: mv.filter(x => x.k !== 'pay').reduce((a, x) => a + x.a, 0),
-    paid: mv.filter(x => x.k === 'pay').reduce((a, x) => a + x.a, 0),
-    openAmt: mv.filter(x => x.k === 'open').reduce((a, x) => a + x.a, 0),
+    billed: mv.filter(x => x.k !== 'pay' && !x.info && !x.pre).reduce((a, x) => a + x.a, 0),
+    paid: mv.filter(x => x.k === 'pay' && !x.pre).reduce((a, x) => a + x.a, 0),
+    openAmt: mv.filter(x => x.k === 'open' && !x.info).reduce((a, x) => a + x.a, 0),
+    infoAmt: mv.filter(x => x.info).reduce((a, x) => a + x.a, 0),
+    preAmt: mv.filter(x => x.pre).reduce((a, x) => a + x.a, 0),
     remaining: 0
   };
 }
@@ -2957,8 +2989,8 @@ function custSheetInner(name, st) {
         ${st.moves.map((x, i) => `<tr>
           <td class="c num">${i + 1}</td>
           <td class="c num">${dmy(x.d)}</td>
-          <td>${esc(x.t || '')}${x.k === 'pay' ? ' · ' + esc(payLbl(x.m)) : (x.eq && eqById(x.eq) ? ' · ' + esc(eqById(x.eq).name) : '')}</td>
-          <td class="c num">${x.k !== 'pay' ? money(x.a) : ''}</td>
+          <td>${esc(x.t || '')}${x.k === 'pay' ? ' · ' + esc(payLbl(x.m)) : (x.eq && eqById(x.eq) ? ' · ' + esc(eqById(x.eq).name) : '')}${x.pre ? ' · <span style="font-size:7pt;color:#b3261e">قبل الرصيد الافتتاحي — مش محسوبة</span>' : ''}</td>
+          <td class="c num">${x.k !== 'pay' ? money(x.a) : ''}${x.info ? ' <span style="font-size:7pt;color:#8a6d2f">معلومة</span>' : ''}</td>
           <td class="c num">${x.k === 'pay' ? money(x.a) : ''}</td>
           <td class="c num"><b>${money(x.after)}</b></td></tr>`).join('')}
         ${st.moves.length ? '' : '<tr><td class="c" colspan="6">مفيش حركات على الشركة دي</td></tr>'}
@@ -2968,6 +3000,8 @@ function custSheetInner(name, st) {
       <table>
         <tr class="main"><td>إجمالي الأعمال / Total Work</td><td class="c num">${money(st.billed)}</td></tr>
         ${st.openAmt ? `<tr><td>منه رصيد افتتاحي مستحق / Opening Due</td><td class="c num">${money(st.openAmt)}</td></tr>` : ''}
+        ${st.infoAmt ? `<tr><td>متسجل للمعلومة فقط / Info only (not counted)</td><td class="c num">${money(st.infoAmt)}</td></tr>` : ''}
+        ${st.preAmt ? `<tr><td>قبل الرصيد الافتتاحي / Before opening (not counted)</td><td class="c num">${money(st.preAmt)}</td></tr>` : ''}
         <tr><td>إجمالي المدفوع / Total Paid</td><td class="c num">${money(st.paid)}</td></tr>
         <tr class="sub"><td>المتبقي / Remaining</td><td class="c num">${money(st.remaining)}</td></tr>
       </table>
@@ -3562,11 +3596,12 @@ function eqStatsSel(id) {
   let dl = secOn('drv') ? s.dl : 0;
   let dm = secOn('drv') ? s.dm : 0;
   const x = secOn('exp') ? s.x : 0;
-  if (co) w = DB.ledger.filter(r => r.eq === id && r.k === 'work' && (r.who || '') === co).reduce((a, r) => a + (+r.a || 0), 0);
+  const cut = eqCut(id);
+  if (co) w = DB.ledger.filter(r => r.eq === id && r.k === 'work' && (r.who || '') === co && !isPre(r.d, cut)).reduce((a, r) => a + (+r.a || 0), 0);
   if (dr) {
-    dl = DB.driverLines.filter(l => l.eq === id && l.drv === dr && (l.k === 'day' || l.k === 'add' || !l.k))
+    dl = DB.driverLines.filter(l => l.eq === id && l.drv === dr && (l.k === 'day' || l.k === 'add' || !l.k) && !isPre(l.d, cut))
       .reduce((a, l) => a + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0);
-    dm = secOn('drv') ? DB.ledger.filter(r => r.eq === id && r.k === 'driver' && r.drv === dr).reduce((a, r) => a + (+r.a || 0), 0) : 0;
+    dm = secOn('drv') ? DB.ledger.filter(r => r.eq === id && r.k === 'driver' && r.drv === dr && !isPre(r.d, cut)).reduce((a, r) => a + (+r.a || 0), 0) : 0;
   }
   const d = dl + dm;
   return { w: w, dl: dl, dm: dm, d: d, x: x, net: w - d - x, full: s, co: co, dr: dr };
@@ -4991,8 +5026,27 @@ function compOpenMatch(nm) {
   const inside = list.filter(n => nmNorm(n).indexOf(rn) >= 0 || rn.indexOf(nmNorm(n)) >= 0).sort((a, b) => b.length - a.length);
   return inside.length ? inside[0] : raw;
 }
+function quickCoAdd() {
+  const o = { name: '', until: '', a: 0, note: '', inWorks: true, info: true };
+  DB.compOpen = DB.compOpen || [];
+  const tmp = { id: uid('CO'), name: '', until: '', a: 0, note: '', inWorks: true, info: true };
+  openSheet('شركة — معلومة فقط', [
+    { l: 'اسم الشركة', t: 'combo', v: '', o: coList() },
+    { l: 'حتى تاريخ', t: 'date', v: mkey(today()) + '-01' },
+    { l: 'المبلغ', t: 'num', v: 0 },
+    { l: 'ملاحظة (اختياري)', t: 'text', v: '' },
+    { l: 'المعدة التابعة', t: 'select', v: '', o: [['', 'بدون معدة']].concat(DB.equipment.filter(e => e.mode === 'ledger').map(e => [e.id, e.name])) },
+    { l: 'متسجل للمعلومة بس (مش بيتحسب في الأرصدة)', t: 'check', v: true }
+  ], v => {
+    const nm = compOpenMatch(v[0]);
+    if (!nm) { toast('اكتب اسم الشركة'); return; }
+    DB.compOpen.push({ id: uid('CO'), name: nm, until: v[1], a: n2(v[2]), note: v[3] || '', inWorks: true, info: !!v[5] });
+    setCoEq(nm, v[4]);
+    toast('اتسجلت ' + nm + ' · ' + money(n2(v[2])));
+  });
+}
 function editCompOpen(id, name) {
-  const o = id ? (DB.compOpen || []).find(x => x.id === id) : { name: name || '', until: '', a: 0, note: '', inWorks: true };
+  const o = id ? (DB.compOpen || []).find(x => x.id === id) : { name: name || '', until: '', a: 0, note: '', inWorks: true, info: false };
   if (!o) return;
   const opts = coList();
   if (o.name && opts.indexOf(o.name) < 0) opts.push(o.name);
@@ -5002,13 +5056,14 @@ function editCompOpen(id, name) {
     { l: 'المبلغ المستحق', t: 'num', v: o.a },
     { l: 'ملاحظة (اختياري)', t: 'text', v: o.note || '' },
     { l: 'محسوب جوه الأعمال الافتتاحية (مش هيتضاف للإيراد)', t: 'check', v: o.inWorks !== false },
-    { l: 'المعدة التابعة', t: 'select', v: coEqOf(o.name), o: [['', 'بدون معدة']].concat(DB.equipment.filter(e => e.mode === 'ledger').map(e => [e.id, e.name])) }
+    { l: 'المعدة التابعة', t: 'select', v: coEqOf(o.name), o: [['', 'بدون معدة']].concat(DB.equipment.filter(e => e.mode === 'ledger').map(e => [e.id, e.name])) },
+    { l: 'متسجل للمعلومة بس (مش بيتحسب في الأرصدة)', t: 'check', v: !!o.info }
   ], v => {
     const nm = compOpenMatch(v[0]);
     if (!nm) { toast('اكتب اسم الشركة'); return; }
     if (!(+v[2] || 0)) { toast('اكتب المبلغ'); return; }
     DB.compOpen = DB.compOpen || [];
-    const rec = { id: id || uid('CO'), name: nm, until: v[1], a: n2(v[2]), note: v[3] || '', inWorks: !!v[4] };
+    const rec = { id: id || uid('CO'), name: nm, until: v[1], a: n2(v[2]), note: v[3] || '', inWorks: !!v[4], info: !!v[6] };
     if (id) Object.assign(DB.compOpen.find(x => x.id === id), rec); else DB.compOpen.push(rec);
     setCoEq(nm, v[5]);
     toast('اتحفظ الرصيد الافتتاحي · ' + money(rec.a));
