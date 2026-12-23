@@ -242,7 +242,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 30;
+const BUILD = 32;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -268,7 +268,10 @@ function load() {
     if (r) {
       const d = JSON.parse(r);
       if (d && d.v === 1) {
-        if (fixEmails(d)) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+        let ch = fixEmails(d);
+        if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
+        if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
+        if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
         return d;
       }
     }
@@ -706,6 +709,85 @@ function vRent(id) {
   <div style="height:8px"></div></div>` + nav('eq');
 }
 
+
+function eidRowsAll() { return (DB.eid || []).slice(); }
+function eidF() { return DB.eidf || { from: '', to: '' }; }
+function eidFilterOn() { const f = eidF(); return !!(f.from || f.to); }
+function eidRows() {
+  const f = eidF();
+  return eidRowsAll().filter(r => (!f.from || (r.d || '') >= f.from) && (!f.to || (r.d || '') <= f.to));
+}
+function eidPeriod() {
+  const f = eidF();
+  if (!f.from && !f.to) return '';
+  return (f.from ? dmy(f.from) : 'البداية') + ' → ' + (f.to ? dmy(f.to) : 'النهاردة');
+}
+function eidSetF(k, v) {
+  DB.eidf = { from: eidF().from || '', to: eidF().to || '' };
+  DB.eidf[k] = v || '';
+  save(); rerender();
+}
+function eidClearF() { DB.eidf = { from: '', to: '' }; save(); rerender(); }
+function eidSums(rows) {
+  rows = rows || eidRowsAll();
+  const out = rows.reduce((s, r) => s + (+r.out || 0), 0);
+  const inn = rows.reduce((s, r) => s + (+r.in || 0), 0);
+  return { out, inn, diff: out - inn };
+}
+function eidFileTag() {
+  const f = eidF();
+  if (!f.from && !f.to) return 'All';
+  return (f.from || 'start') + '_' + (f.to || 'end');
+}
+function vEid() {
+  const all = eidRowsAll();
+  const rows = eidRows().sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const t = eidSums(rows);
+  const per = eidPeriod();
+  const f = eidF();
+  const big = 'font-size:21px;font-weight:800;letter-spacing:-.3px';
+  return hdr('حساب عيد', 'حساب شخصي — بين عيد ابو جيل ومحمد', '#/more') + `<div class="wrap">
+  <div class="card">
+    <div class="h"><span class="lbl">طالع لـ ابو جيل<br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Out to Abu Geil</span></span><span class="val num" style="${big}">${money(t.out)}</span></div>
+    <div class="h"><span class="lbl">الواصل لـ عيد<br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Received by Eid</span></span><span class="val num" style="${big}">${money(t.inn)}</span></div>
+    <div class="h" style="border-top:2px solid var(--line);margin-top:4px;padding-top:10px"><span class="lbl"><b style="color:var(--ink)">الغرق</b><br><span style="font-size:10.5px;font-weight:400;color:var(--mut)">Difference</span></span><span class="val num ${t.diff > 0 ? 'warn' : t.diff < 0 ? 'pos' : ''}" style="${big};font-size:24px">${money(t.diff)}</span></div>
+    ${per ? `<div style="font-size:11.5px;color:var(--mut);margin-top:8px;border-top:1px solid var(--line);padding-top:7px">الأرقام دي على الفترة المختارة: ${esc(per)}</div>` : ''}
+  </div>
+  <div class="card">
+    <div class="h" style="margin-bottom:4px"><span class="lbl"><b style="color:var(--ink)">الفترة / Period</b></span>
+      ${per ? '<span class="chip ok">فلتر شغال</span>' : '<span class="chip">كل الحركات</span>'}</div>
+    <div class="grid g2">
+      <div><label>من تاريخ / From</label><input type="date" value="${esc(f.from || '')}" onchange="eidSetF('from',this.value)"></div>
+      <div><label>إلى تاريخ / To</label><input type="date" value="${esc(f.to || '')}" onchange="eidSetF('to',this.value)"></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
+      <div style="font-size:12px;color:var(--mut);flex:1">${per ? 'بتشوف ' + esc(per) + ' · ' + rows.length + ' من ' + all.length + ' حركة' : 'بتشوف كل الحركات · ' + all.length + ' حركة'}</div>
+      ${per ? '<button class="btn ghost sm" style="flex:0 0 auto;width:auto;padding:7px 14px" onclick="eidClearF()">كل الفترة</button>' : ''}
+    </div>
+  </div>
+  <div class="card tight">
+    ${rows.length ? `<div class="scroll"><table class="tbl">
+      <thead><tr><th>اليوم<br><span style="font-size:9.5px;font-weight:400">Date</span></th><th>البيان<br><span style="font-size:9.5px;font-weight:400">Description</span></th><th class="n">طالع ل ابو جيل<br><span style="font-size:9.5px;font-weight:400">Out</span></th><th class="n">الواصل ل عيد<br><span style="font-size:9.5px;font-weight:400">In</span></th></tr></thead>
+      <tbody>${rows.map(r => `<tr onclick="editEid('${r.id}')">
+        <td class="num" style="white-space:nowrap">${dmy(r.d)}</td>
+        <td>${esc(r.t || '—')}</td>
+        <td class="n num">${r.out ? money(r.out) : '—'}</td>
+        <td class="n num">${r.in ? money(r.in) : '—'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2"><b>الإجمالي / Total</b></td><td class="n num"><b>${money(t.out)}</b></td><td class="n num"><b>${money(t.inn)}</b></td></tr>
+      <tr><td colspan="2"><b>الغرق / Difference</b></td><td class="n num" colspan="2"><b>${money(t.diff)}</b></td></tr></tfoot>
+    </table></div>` : `<div style="padding:18px 12px;text-align:center;color:var(--mut);font-size:13.5px">${per ? 'مفيش حركات في الفترة دي — اضغط «كل الفترة» تشوف الكل.' : 'مفيش حركات لسه — اضغط «+ حركة» تحت.'}</div>`}
+  </div>
+  <div class="inline" style="margin-top:2px">
+    <button class="btn" onclick="editEid(null)">+ حركة</button>
+    <button class="btn ghost" onclick="eidPdf()">PDF</button>
+    <button class="btn ghost" onclick="eidXls()">إكسل</button>
+  </div>
+  <div style="font-size:11.5px;color:var(--mut);margin:8px 4px">الـ PDF والإكسل بيطلعوا الحركات الظاهرة بس (نفس الفلتر) مع الإجماليات والغرق.</div>
+  <div style="font-size:11.5px;color:var(--mut);margin:0 4px 4px">الحساب ده لوحده — مش داخل في المعدات ولا الفواتير ولا أي حساب تاني.</div>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+
 function vDebt() {
   const open = DB.debts.filter(d => d.st === 'open');
   const sum = open.reduce((s, d) => s + d.a, 0);
@@ -754,6 +836,7 @@ function vMonth() {
 
 function vMore() {
   const items = [
+    ['#/eid', 'حساب عيد', 'حساب شخصي — ابو جيل (مش داخل في حسابات الشركة)'],
     ['#/cust', 'العملاء', 'المحتسب والمحصل لكل عميل'],
     ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
     ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
@@ -788,6 +871,7 @@ function vSet() {
     <button class="btn ghost sm" onclick="exportCsv('ledger')">حركات المعدات CSV</button>
     <button class="btn ghost sm" onclick="exportCsv('invoices')" style="margin-top:6px">الفواتير CSV</button>
     <button class="btn ghost sm" onclick="exportCsv('drivers')" style="margin-top:6px">السواقين CSV</button>
+    <button class="btn ghost sm" onclick="exportCsv('eid')" style="margin-top:6px">حساب عيد CSV</button>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">المعدات والسواقين</div>
@@ -1203,7 +1287,7 @@ function quoteXlsx(q) {
   push([{ v: 'محمد سيد عبدالسلام — محاسب — 01111408856', s: 6 }], true);
 
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${rows.length}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="52" customWidth="1"/><col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="16" customWidth="1"/></cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${rows.length}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="52" customWidth="1"/><col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="16" customWidth="1"/></cols><sheetData>${rows.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${LOGO_B64 ? '<drawing r:id="rId1"/>' : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF1A5FA8"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="4" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
@@ -1278,6 +1362,94 @@ async function shareQuote(id) {
   downloadQ(nm, new Blob([quoteXlsx(q)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 
+/* ============ حساب عيد: ملف إكسل ============ */
+function eidXlsx(rows, t, per) {
+  const enc = new TextEncoder();
+  const sig = (qDef().sig) || {};
+  const R = [], merges = [];
+  const push = (cells, merge, ht) => { R.push({ cells: cells || [], ht: ht || 18 }); if (merge) merges.push(`A${R.length}:D${R.length}`); };
+  push([], false, 24); push([], false, 17); push([], false, 16); push([], false, 16);
+  push([{ v: 'ترست للمقاولات العمومية والتوريدات الهندسية', s: 1 }], true, 22);
+  push([{ v: 'وتوريد المعدات الثقيلة والأوناش', s: 2 }], true, 16);
+  push([{ v: 'محاسب / محمد سيد عبدالسلام — 01111408856', s: 3 }], true, 15);
+  push([{ v: 'إدارة: الحاج عيد عبدالسلام محمد — 01010186101', s: 3 }], true, 15);
+  push([{ v: 'trust-contracting@outlook.com', s: 3 }], true, 15);
+  push();
+  push([{ v: 'حساب عيد — Abu Geil Account', s: 4 }], true, 22);
+  push([{ v: 'الفترة / Period', s: 6 }, { v: per || 'كل الفترة / All', s: 7 }]);
+  push([{ v: 'حركات / Entries', s: 6 }, { v: rows.length, s: 7 }]);
+  push([{ v: 'التاريخ / Issued', s: 6 }, { v: dmy(today()), s: 7 }]);
+  push();
+  push([{ v: 'اليوم / Date', s: 8 }, { v: 'البيان / Description', s: 8 }, { v: 'طالع ل ابو جيل / Out', s: 8 }, { v: 'الواصل ل عيد / In', s: 8 }], false, 30);
+  rows.forEach(r => push([{ v: dmy(r.d), s: 9 }, { v: r.t || '', s: 10 }, { v: (+r.out || 0), s: 11 }, { v: (+r.in || 0), s: 11 }]));
+  push([{ v: '', s: 0 }, { v: 'إجمالي طالع / Total Out', s: 12 }, { v: t.out, s: 13 }, { v: '', s: 13 }]);
+  push([{ v: '', s: 0 }, { v: 'إجمالي الواصل / Total In', s: 12 }, { v: '', s: 13 }, { v: t.inn, s: 13 }]);
+  push([{ v: '', s: 0 }, { v: 'الغرق / Difference', s: 14 }, { v: t.diff, s: 15 }, { v: '', s: 15 }]);
+  push();
+  push();
+  push([{ v: 'التوقيع والاعتماد / Authorized Signature', s: 6 }], true);
+  push([{ v: sig.name || 'Eid Basyouny', s: 0 }], true, 22);
+  push([{ v: 'Trust Contracting', s: 3 }], true);
+  push([{ v: sig.phones || '', s: 7 }], true);
+  push([{ v: sig.mails || '', s: 3 }], true);
+  push();
+  push([{ v: 'محمد سيد عبدالسلام — محاسب — 01111408856', s: 5 }], true, 18);
+
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:D${R.length}"/><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="48" customWidth="1"/><col min="3" max="3" width="20" customWidth="1"/><col min="4" max="4" width="20" customWidth="1"/></cols><sheetData>${R.map((row, r) => `<row r="${r + 1}" ht="${row.ht}" customHeight="1">${row.cells.map((c, i) => qCell(qCol(i) + (r + 1), c.v, c.s)).join('')}</row>`).join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${LOGO_B64 ? '<drawing r:id="rId1"/>' : ''}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="9"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF66757F"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF66757F"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><b/><sz val="9"/><color rgb="FF14284B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF12202B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF14284B"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14284B"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D4DD"/></left><right style="thin"><color rgb="FFC9D4DD"/></right><top style="thin"><color rgb="FFC9D4DD"/></top><bottom style="thin"><color rgb="FFC9D4DD"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="7" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="3" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="8" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="3" fontId="8" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Abu Geil" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const wbr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+
+  const parts = [
+    { name: '_rels/.rels', data: enc.encode(rels) },
+    { name: 'xl/workbook.xml', data: enc.encode(wb) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbr) },
+    { name: 'xl/styles.xml', data: enc.encode(styles) },
+    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) }
+  ];
+  let cts = ct;
+  if (LOGO_B64) {
+    const bin = atob(LOGO_B64), png = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) png[i] = bin.charCodeAt(i);
+    const cx = 2520000, cy = 792000;
+    const draw = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+    const drawRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>`;
+    const sheetRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`;
+    parts.push({ name: 'xl/media/image1.png', data: png });
+    parts.push({ name: 'xl/drawings/drawing1.xml', data: enc.encode(draw) });
+    parts.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: enc.encode(drawRels) });
+    parts.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: enc.encode(sheetRels) });
+    cts = ct.replace('</Types>', '<Default Extension="png" ContentType="image/png"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>');
+  }
+  parts.unshift({ name: '[Content_Types].xml', data: enc.encode(cts) });
+  return zipStore(parts);
+}
+async function eidXls() {
+  const rows = eidRows().sort((a, b) => (a.d || '').localeCompare(b.d || ''));
+  const t = eidSums(rows), per = eidPeriod();
+  const nm = 'Abu-Geil_' + eidFileTag() + '.xlsx';
+  const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  let file = null;
+  try { file = new File([eidXlsx(rows, t, per)], nm, { type: mime }); } catch (e) { file = null; }
+  try {
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'حساب عيد' }); return; }
+  } catch (e) { return; }
+  downloadQ(nm, new Blob([eidXlsx(rows, t, per)], { type: mime }));
+}
+
 /* ============ quotation sheet v2 (company-grade layout) ============ */
 let LOGO_B64 = '';
 try {
@@ -1337,11 +1509,11 @@ function jpegPdf(jpg, iw, ih){
   push('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(parts,{type:'application/pdf'});
 }
-async function quotePdfBlob(q){
+async function pdfFromInner(inner){
   const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   const host=document.createElement('div');
   host.style.cssText='position:fixed;left:-20000px;top:0;width:210mm;background:#fff';
-  host.innerHTML='<div class="qsheet">'+qSheetInner(q)+'</div>';
+  host.innerHTML='<div class="qsheet">'+inner+'</div>';
   document.body.appendChild(host);
   const logo=host.querySelector('img.sh-logo');
   if(logo){ try{ const b=await (await fetch('logo.png')).blob(); logo.src=await blobToDataURL(b); }catch(e){} }
@@ -1587,6 +1759,85 @@ function quoteXlsx(q) {
   }
   return zipStore(parts);
 }
+function quotePdfBlob(q){ return pdfFromInner(qSheetInner(q)); }
+
+/* ---- حساب عيد: A4 PDF بنفس شكل عرض السعر ---- */
+function eidSheetInner(rows, t, per) {
+  const sig = (qDef().sig) || {};
+  return `
+    <div class="sh-head">
+      <img class="sh-logo" src="logo.png" alt="TRUST" onerror="this.style.display='none'">
+      <div class="sh-co">
+        <b>ترست للمقاولات العمومية والتوريدات الهندسية</b>
+        <span>وتوريد المعدات الثقيلة والأوناش</span>
+        <span class="sh-cn">محاسب / محمد سيد عبدالسلام — 01111408856</span>
+        <span class="sh-cn">إدارة: الحاج عيد عبدالسلام محمد — 01010186101</span>
+      </div>
+    </div>
+
+    <div class="sh-title">حساب عيد · ABU GEIL ACCOUNT</div>
+
+    <div class="sh-meta">
+      <div><span>الفترة / Period</span><b class="num">${esc(per || 'كل الفترة / All')}</b></div>
+      <div><span>عدد الحركات / Entries</span><b class="num">${rows.length}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:7%">#</th>
+        <th style="width:14%">اليوم<br>Date</th>
+        <th>البيان / Description</th>
+        <th style="width:19%">طالع ل ابو جيل<br>Out</th>
+        <th style="width:19%">الواصل ل عيد<br>In</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map((r, i) => `<tr>
+          <td class="c num">${i + 1}</td>
+          <td class="c num">${dmy(r.d)}</td>
+          <td>${esc(r.t || '')}</td>
+          <td class="c num">${r.out ? money(r.out) : ''}</td>
+          <td class="c num">${r.in ? money(r.in) : ''}</td></tr>`).join('')}
+        ${rows.length ? '' : '<tr><td class="c" colspan="5">مفيش حركات في الفترة دي</td></tr>'}
+      </tbody>
+    </table>
+
+    <div class="sh-tot">
+      <table>
+        <tr class="main"><td>إجمالي طالع ل ابو جيل / Total Out</td><td class="c num">${money(t.out)}</td></tr>
+        <tr><td>إجمالي الواصل ل عيد / Total In</td><td class="c num">${money(t.inn)}</td></tr>
+        <tr class="sub"><td>الغرق / Difference</td><td class="c num">${money(t.diff)}</td></tr>
+      </table>
+    </div>
+
+    <div class="sh-sign">
+      <div>
+        <div class="sh-lbl">التوقيع والاعتماد / Authorized Signature</div>
+        <div class="sh-sigbox">${sig.img ? `<img class="sh-sigimg" src="${sig.img}" alt="">` : `<span class="sh-sig">${esc(sig.name || 'Eid Basyouny')}</span>`}</div>
+        <div><b>${esc(sig.name || '')}</b></div>
+        <div>Trust Contracting</div>
+      </div>
+      <div style="text-align:left;direction:ltr">
+        <div class="num">${esc(sig.phones || '')}</div>
+        <div class="num" style="color:#14284b">${esc(sig.mails || '')}</div>
+      </div>
+    </div>
+
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+function eidPdfBlob(rows, t, per) { return pdfFromInner(eidSheetInner(rows, t, per)); }
+async function eidPdf() {
+  const rows = eidRows().sort((a, b) => (a.d || '').localeCompare(b.d || ''));
+  const t = eidSums(rows), per = eidPeriod();
+  toast('بنجهّز الـ PDF…');
+  try {
+    const blob = await eidPdfBlob(rows, t, per);
+    const nm = 'Abu-Geil_' + eidFileTag() + '.pdf';
+    const file = new File([blob], nm, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'حساب عيد' }); return; }
+    downloadQ(nm, blob); toast('الـ PDF اتحفظ');
+  } catch (e) { toast('تعذّر توليد الـ PDF'); }
+}
 
 /* ============ sheet / forms ============ */
 let SHEET = null;
@@ -1822,6 +2073,21 @@ function editRentPay(rid, idx) {
   }, idx >= 0 ? () => { r.pays.splice(idx, 1); toast('اتحذفت'); } : null);
 }
 
+
+function editEid(id) {
+  const r = id ? (DB.eid || []).find(x => x.id === id) : { d: today(), t: '', out: 0, in: 0 };
+  openSheet(id ? 'تعديل حركة' : 'حركة جديدة', [
+    { l: 'اليوم', t: 'date', v: r.d },
+    { l: 'البيان', t: 'text', v: r.t },
+    { l: 'طالع ل ابو جيل', t: 'num', v: r.out },
+    { l: 'الواصل ل عيد', t: 'num', v: r.in }
+  ], v => {
+    const o = { id: id || uid('E'), d: v[0], t: v[1], out: v[2], in: v[3] };
+    if (id) Object.assign(DB.eid.find(x => x.id === id), o); else DB.eid.push(o);
+    toast('تم');
+  }, id ? () => { DB.eid = DB.eid.filter(x => x.id !== id); toast('اتحذف'); } : null);
+}
+
 function editDebt(id) {
   const d = id ? DB.debts.find(x => x.id === id) : { d: today(), who: '', t: '', a: 0, st: 'open' };
   openSheet(id ? 'تعديل بند' : 'بند جديد', [
@@ -1951,6 +2217,11 @@ function exportCsv(kind) {
   } else if (kind === 'invoices') {
     rows = [['النوع', 'الشركة', 'الرقم الضريبي', 'التاريخ', 'المبلغ', 'ضريبة', 'خصم', 'الإجمالي', 'التكلفة', 'الصافي', 'الحالة']];
     DB.invoices.forEach(i => { const t = invTotal(i); rows.push([i.taxed ? 'بضريبة' : 'بدون', i.co, i.taxNo, i.d, i.amt, t.vat, t.wh, t.gross, t.costs, t.net, i.st === 'paid' ? 'خالص' : 'لم تسدد']); });
+  } else if (kind === 'eid') {
+    rows = [['اليوم', 'البيان', 'طالع ل ابو جيل', 'الواصل ل عيد']];
+    (DB.eid || []).forEach(r => rows.push([r.d, r.t, r.out, r.in]));
+    const t = eidSums();
+    rows.push(['الإجمالي', '', t.out, t.inn]);
   } else {
     rows = [['السواق', 'التاريخ', 'النوع', 'اليومية', 'ساعات إضافي', 'سعر الساعة', 'الإجمالي', 'ملاحظة']];
     DB.driverLines.forEach(l => { const d = DB.drivers.find(x => x.id === l.drv) || {}; rows.push([d.name, l.d, l.k, l.daily, l.ot, l.r, l.k === 'pay' ? -l.daily : l.daily + l.ot * l.r, l.t]); });
@@ -2045,6 +2316,7 @@ function render() {
     else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
     else if (p[0] === 'rent') html = vRent(p[1]);
     else if (p[0] === 'debt') html = vDebt();
+    else if (p[0] === 'eid') html = vEid();
     else if (p[0] === 'month') html = vMonth();
     else if (p[0] === 'more') html = vMore();
     else if (p[0] === 'quote') html = p[1] ? (p[2] === 'print' ? vQuotePrint(p[1]) : vQuote(p[1])) : vQuoteList();
