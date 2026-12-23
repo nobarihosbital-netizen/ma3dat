@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 81;
+const BUILD = 83;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -1168,6 +1168,12 @@ function vSet() {
   <img src="logo.png" alt="TRUST" onerror="this.style.display='none'" style="width:100%;max-width:420px;display:block;margin:0 auto 12px;background:#fff;border-radius:14px;padding:10px 14px;box-sizing:border-box">
   ${memOnly ? '<div class="warnbar">التطبيق مش قادر يحفظ على الجهاز في الوضع ده. افتحه من لينك أو من الشاشة الرئيسية عشان البيانات تتحفظ.</div>' : ''}
   <div class="card">
+    <div class="sec" style="margin-top:0">النسخة</div>
+    <div class="kv"><span>رقم النسخة اللي شغالة عندك</span><b class="num">${BUILD}</b></div>
+    <button class="btn sm" onclick="forceUpdate()">تحديث التطبيق لأحدث نسخة</button>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">لو الشاشة مش بتتحدث لوحدها، اضغط الزرار ده. رقم النسخة بيظهر فوق في كل شاشة.</div>
+  </div>
+  <div class="card">
     <div class="sec" style="margin-top:0">نقل البيانات</div>
     <button class="btn sm" onclick="exportFile()">حفظ ملف بيانات</button>
     <button class="btn ghost sm" onclick="copyBkText()" style="margin-top:6px">نسخ نص البيانات</button>
@@ -1222,6 +1228,18 @@ function editRates() {
     DB.cfg.vat = n2(v[0]); DB.cfg.wh = n2(v[1]);
     toast('تم · الضريبة ' + DB.cfg.vat + '% والخصم ' + DB.cfg.wh + '%');
   });
+}
+
+function forceUpdate() {
+  toast('بنجدد النسخة…');
+  const done = () => location.reload();
+  try {
+    if ('caches' in window) caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).then(() => {
+      if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))).then(done).catch(done);
+      else done();
+    }).catch(done);
+    else done();
+  } catch (e) { done(); }
 }
 
 /* ============ quotations ============ */
@@ -4185,8 +4203,9 @@ function taxRows() {
     const out = taxOut(m);
     const inp = taxInput(m, r);
     const due = out - inp;
-    const prev = (r.prev == null || r.prev === '') ? Math.min(0, carry) : +r.prev;
-    const result = due - prev;
+    const credit = (r.prev == null || r.prev === '') ? Math.max(0, -carry) : Math.abs(+r.prev || 0);
+    const prev = -credit;
+    const result = due - credit;
     const paid = taxPaid(r);
     let rem = result - paid;
     carry = rem;
@@ -4326,7 +4345,10 @@ function editTaxPay(m) {
 }
 function taxInner() {
   const rows = taxRows();
-  const tot = rows.reduce((a, x) => { a.out += x.out; a.inp += x.inp; a.due += x.due; a.paid += x.paid; a.rem += x.rem; return a; }, { out: 0, inp: 0, due: 0, paid: 0, rem: 0 });
+  const tot = rows.reduce((a, x) => { a.out += x.out; a.inp += x.inp; a.due += x.due; a.paid += x.paid; return a; }, { out: 0, inp: 0, due: 0, paid: 0 });
+  const openBal = rows.length ? rows[0].prev : 0;
+  const finalBal = rows.length ? rows[rows.length - 1].rem : 0;
+  const balTxt = finalBal > 0 ? 'مدين عليك' : (finalBal < 0 ? 'دائن لك' : 'مسدد');
   return `${shHead()}
     <div class="sh-title">إقرار ضريبة القيمة المضافة — ملخص الشهور</div>
     <div class="sh-meta">
@@ -4362,7 +4384,8 @@ function taxInner() {
       <tr><td>إجمالي ضريبة المدخلات (٢) / Input VAT</td><td class="c num">${money(tot.inp)}</td></tr>
       <tr class="main"><td>إجمالي المستحقة / Total due</td><td class="c num">${money(tot.due)}</td></tr>
       <tr><td>إجمالي المسدد / Total paid</td><td class="c num">${money(tot.paid)}</td></tr>
-      <tr class="sub"><td>الباقي / Remaining (سالب = دائن لك)</td><td class="c num">${money(tot.rem)}</td></tr>
+      <tr><td>الرصيد الافتتاحي / Opening (سالب = دائن لك)</td><td class="c num">${money(openBal)}</td></tr>
+      <tr class="sub"><td>الرصيد النهائي / Final (${balTxt})</td><td class="c num">${money(finalBal)}</td></tr>
     </table></div>
     <div style="font-size:8pt;color:#66757f;margin-top:6px">النتيجة الموجبة مدين عليك، والسالب دائن لك ويترحّل للشهر اللي بعده.</div>
     ${shSign()}
@@ -4444,7 +4467,10 @@ function taxRangeRows(f, t) {
 }
 function taxInnerRange(f, t) {
   const rows = taxRangeRows(f, t);
-  const tot = rows.reduce((a, x) => { a.out += x.out; a.inp += x.inp; a.due += x.due; a.paid += x.paid; a.rem += x.rem; return a; }, { out: 0, inp: 0, due: 0, paid: 0, rem: 0 });
+  const tot = rows.reduce((a, x) => { a.out += x.out; a.inp += x.inp; a.due += x.due; a.paid += x.paid; return a; }, { out: 0, inp: 0, due: 0, paid: 0 });
+  const openBal = rows.length ? rows[0].prev : 0;
+  const finalBal = rows.length ? rows[rows.length - 1].rem : 0;
+  const balTxt = finalBal > 0 ? 'مدين عليك' : (finalBal < 0 ? 'دائن لك' : 'مسدد');
   return `${shHead()}
     <div class="sh-title">كشف ضريبي — من ${dmy(f)} لـ ${dmy(t)}</div>
     <div class="sh-meta">
@@ -4480,7 +4506,8 @@ function taxInnerRange(f, t) {
       <tr><td>إجمالي ضريبة المدخلات / Input</td><td class="c num">${money(tot.inp)}</td></tr>
       <tr class="main"><td>إجمالي المستحق / Total due</td><td class="c num">${money(tot.due)}</td></tr>
       <tr><td>إجمالي المسدد / Paid</td><td class="c num">${money(tot.paid)}</td></tr>
-      <tr class="sub"><td>الرصيد النهائي / Final balance</td><td class="c num">${money(tot.rem)}</td></tr>
+      <tr><td>الرصيد الافتتاحي / Opening (سالب = دائن لك)</td><td class="c num">${money(openBal)}</td></tr>
+      <tr class="sub"><td>الرصيد النهائي / Final (${balTxt})</td><td class="c num">${money(finalBal)}</td></tr>
     </table></div>
     ${shSign()}
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
@@ -4496,7 +4523,8 @@ function taxXlsxRange() {
     const sh = {
       name: 'كشف ضريبي', title: 'كشف ضريبي', sub: dmy(f) + ' — ' + dmy(t),
       cols: [{ h: 'الشهر', w: 12 }, { h: 'ضريبة المبيعات (١)', w: 18, t: 'm' }, { h: 'ضريبة المدخلات (٢)', w: 17, t: 'm' }, { h: 'المستحقة (١)-(٢)', w: 16, t: 'm' }, { h: 'الرصيد السابق', w: 15, t: 'm' }, { h: 'النتيجة', w: 14, t: 'm' }, { h: 'المسدد', w: 13, t: 'm' }, { h: 'الرصيد بعد الشهر', w: 15, t: 'm' }],
-      rows: rows.map(x => [x.m, x.out, x.inp, x.due, x.prev, x.result, x.paid, x.rem]),
+      rows: rows.map(x => [x.m, x.out, x.inp, x.due, x.prev, x.result, x.paid, x.rem])
+        .concat(rows.length ? [['الرصيد الافتتاحي', '', '', '', '', '', '', rows[0].prev], ['الرصيد النهائي', '', '', '', '', '', '', rows[rows.length - 1].rem]] : []),
       sums: [1, 2, 3, 5, 6, 7]
     };
     const sh2 = {
