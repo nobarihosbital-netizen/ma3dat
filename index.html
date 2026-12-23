@@ -98,10 +98,11 @@ nav{
   position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
   display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30
 }
-nav{padding:5px 1px calc(5px + env(safe-area-inset-bottom))}
-nav a{flex:1;min-width:0;text-align:center;font-size:7.9px;color:var(--mut);padding:2px 0;font-weight:600;white-space:nowrap;overflow:hidden;letter-spacing:-.25px;text-overflow:ellipsis}
-nav a .ic{display:block;font-size:14px;line-height:1.1;margin-bottom:0}
-nav a.on{color:var(--acc)}
+nav{padding:4px 2px calc(4px + env(safe-area-inset-bottom));gap:1px}
+nav a{flex:1;min-width:0;text-align:center;font-size:9.2px;color:var(--mut);padding:5px 1px 4px;font-weight:700;white-space:nowrap;overflow:hidden;letter-spacing:-.2px;text-overflow:ellipsis;border-radius:10px;line-height:1.15}
+nav a .ic{display:block;font-size:17px;line-height:1.15;margin-bottom:1px}
+nav a.on{color:#fff;background:var(--acc2,#14284b);box-shadow:0 2px 6px rgba(20,40,75,.28)}
+nav a.on .ic{transform:translateY(-1px)}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;
   background:var(--acc);color:#fff;border:0;border-radius:11px;padding:11px 14px;
@@ -290,7 +291,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 160;
+const BUILD = 161;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
