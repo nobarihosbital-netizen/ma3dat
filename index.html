@@ -229,7 +229,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 15;
+const BUILD = 16;
 let DB = null, memOnly = false;
 
 function load() {
@@ -816,6 +816,10 @@ function vQuote(id) {
     <label>اسم الشركة</label><input id="q-company" type="text" value="${esc(q.company || '')}" dir="ltr">
     <label>رقم التواصل (العميل)</label><input id="q-cphone" type="text" value="${esc(q.cphone || '')}" dir="ltr">
     <label>صلاحية العرض (أيام)</label><input id="q-valid" type="number" inputmode="numeric" value="${q.valid == null ? 15 : q.valid}">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600">
+      <input id="q-vatOn" type="checkbox" ${q.vatOn ? 'checked' : ''} style="width:18px;height:18px;flex:none">
+      <span>إضافة ضريبة 14% على الإجمالي</span>
+    </label>
     <label>نسبة الضريبة %</label><input id="q-vat" type="number" inputmode="decimal" value="${q.vat == null ? 14 : q.vat}">
     <label>التحية</label><input id="q-greet" type="text" value="${esc(q.greet || '')}" dir="ltr">
     <label>الموضوع</label><textarea id="q-subject" dir="ltr">${esc(q.subject || '')}</textarea>
@@ -937,7 +941,7 @@ function newQuote() {
   const q = {
     id: uid('Q'), no: '', d: today(), client: '', company: '', greet: d.greet, intro: d.intro,
     subject: '', items: [{ desc: '', qty: 1, unit: 'day', rate: 0 }],
-    cphone: '', valid: 15, vat: 14,
+    cphone: '', valid: 15, vat: 14, vatOn: false,
     terms: clone(d.terms), sig: clone(d.sig)
   };
   quotes().push(q);
@@ -955,6 +959,7 @@ function saveQuote(id) {
   q.cphone = v('q-cphone');
   q.valid = v('q-valid') === '' ? 15 : n2(v('q-valid'));
   q.vat = v('q-vat') === '' ? 14 : n2(v('q-vat'));
+  q.vatOn = !!(document.getElementById('q-vatOn') || {}).checked;
   q.items = (q.items || []).map((it, i) => ({
     desc: v('it-' + i + '-desc'), qty: n('it-' + i + '-qty'), unit: v('it-' + i + '-unit'), rate: n('it-' + i + '-rate')
   }));
@@ -1273,9 +1278,10 @@ function vQuotePrint(id) {
 
     <div class="sh-tot">
       <table>
-        <tr class="main"><td>الإجمالي قبل الضريبة / Subtotal</td><td class="c num">${money(sub)}</td></tr>
+        ${q.vatOn ? `<tr class="main"><td>الإجمالي قبل الضريبة / Subtotal</td><td class="c num">${money(sub)}</td></tr>
         <tr><td>ضريبة القيمة المضافة ${qVatPct(q)}% / VAT</td><td class="c num">${money(tax)}</td></tr>
-        <tr class="sub"><td>الإجمالي بعد الضريبة / Grand Total</td><td class="c num">${money(grand)}</td></tr>
+        <tr class="sub"><td>الإجمالي بعد الضريبة / Grand Total</td><td class="c num">${money(grand)}</td></tr>`
+      : `<tr class="main"><td>الإجمالي / Total</td><td class="c num">${money(sub)}</td></tr>`}
       </table>
     </div>
 
@@ -1337,9 +1343,13 @@ function quoteXlsx(q) {
     push([{ v: i + 1, s: 9 }, { v: it.desc || '', s: 3 }, { v: it.qty || 0, s: 17 }, { v: it.unit || '', s: 9 },
       { v: it.rate || 0, s: 4 }, { v: (it.qty || 0) * (it.rate || 0), s: 4 }]);
   });
-  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي قبل الضريبة', s: 19 }, { v: '', s: 3 }, { v: sub, s: 5 }]);
-  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'ضريبة القيمة المضافة ' + qVatPct(q) + '%', s: 18 }, { v: '', s: 3 }, { v: tax, s: 4 }]);
-  push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي بعد الضريبة', s: 21 }, { v: '', s: 3 }, { v: grand, s: 22 }]);
+  if (q.vatOn) {
+    push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي قبل الضريبة', s: 19 }, { v: '', s: 3 }, { v: sub, s: 5 }]);
+    push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'ضريبة القيمة المضافة ' + qVatPct(q) + '%', s: 18 }, { v: '', s: 3 }, { v: tax, s: 4 }]);
+    push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي بعد الضريبة', s: 21 }, { v: '', s: 3 }, { v: grand, s: 22 }]);
+  } else {
+    push([{ v: '', s: 0 }, { v: '', s: 3 }, { v: '', s: 3 }, { v: 'الإجمالي', s: 19 }, { v: '', s: 3 }, { v: sub, s: 5 }]);
+  }
   push([]);
   push([{ v: 'الشروط والأحكام / Terms & Conditions', s: 6 }], true);
   terms.forEach((t, i) => {
