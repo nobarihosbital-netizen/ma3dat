@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 73;
+const BUILD = 74;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -313,6 +313,11 @@ function fixPeople(d) {
     d.drivers.push({ id: 'D07', name: 'عبداللطيف', role: 'سواق ومسؤول عن المعدات', daily: 0, otRate: 0, note: '' });
     ch = true;
   }
+  return ch;
+}
+function fixTax(d) {
+  let ch = false;
+  if (!Array.isArray(d.taxMonths)) { d.taxMonths = []; ch = true; }
   return ch;
 }
 function fixCfg(d) {
@@ -356,6 +361,7 @@ function load() {
         if (fixPeople(d)) ch = true;
         if (fixDriverRates(d)) ch = true;
         if (fixCfg(d)) ch = true;
+        if (fixTax(d)) ch = true;
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -778,6 +784,7 @@ function vInv() {
       </div></div>`).join('') : '<div class="empty">مفيش فواتير</div>'}
   </div>
   <button class="btn" onclick="editInvoice(null,${taxed})" style="margin-top:6px">+ فاتورة جديدة</button>
+  <button class="btn ghost" onclick="location.hash='#/tax'" style="margin-top:6px">تاب الضرائب — المستحق والسداد</button>
   ${taxed ? `<div class="sec">رصيد الضريبة</div>
   <div class="card tight"><div class="scroll"><table class="tbl">
     <thead><tr><th>الشهر</th><th class="n">مبيعات</th><th class="n">مشتريات</th><th class="n">الرصيد</th></tr></thead>
@@ -1139,6 +1146,7 @@ function vMore() {
     ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
     ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
     ['#/month', 'تقرير الشهر', 'صافي كل معدة بالشهر'],
+    ['#/tax', 'الضرائب', 'ق.م.م والمستحقات الشهرية والسداد'],
     ['#/set', 'الإعدادات', 'نسخة احتياطية وتصدير']
   ];
   return hdr('المزيد', '') + `<div class="wrap">
@@ -4145,6 +4153,181 @@ function repXlsx() {
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
+/* ---------- تاب الضرائب (بشكل الإقرار الرسمي) ---------- */
+function taxMonthRec(m) {
+  DB.taxMonths = DB.taxMonths || [];
+  let r = DB.taxMonths.find(x => x.m === m);
+  if (!r) { r = { m: m, input: 0, prev: null, pays: [], note: '' }; DB.taxMonths.push(r); }
+  if (!Array.isArray(r.pays)) r.pays = [];
+  return r;
+}
+function taxOut(m) {
+  return DB.invoices.filter(i => i.taxed && mkey(i.d) === m).reduce((s, i) => s + invTotal(i).vat, 0);
+}
+function taxPaid(r) { return (r.pays || []).reduce((s, p) => s + (+p.a || 0), 0); }
+function taxRows() {
+  const ms = new Set();
+  DB.invoices.filter(i => i.taxed).forEach(i => { const k = mkey(i.d); if (k) ms.add(k); });
+  (DB.taxMonths || []).forEach(r => { if (r.m) ms.add(r.m); });
+  const cur = mkey(today());
+  ms.add(cur);
+  const list = Array.from(ms).sort();
+  let carry = 0;
+  return list.map(m => {
+    const r = taxMonthRec(m);
+    const out = taxOut(m);
+    const inp = +r.input || 0;
+    const due = out - inp;
+    const prev = (r.prev == null || r.prev === '') ? carry : +r.prev;
+    const result = due - prev;
+    const paid = taxPaid(r);
+    const rem = result - paid;
+    carry = result;
+    return { m: m, r: r, out: out, inp: inp, due: due, prev: prev, result: result, paid: paid, rem: rem, carry: carry };
+  });
+}
+function vTax() {
+  const rows = taxRows();
+  const last = rows[rows.length - 1] || { rem: 0, result: 0, paid: 0 };
+  const openDue = rows.filter(x => Math.abs(x.rem) > 0.5);
+  const totDue = rows.reduce((s, x) => s + (x.rem > 0 ? x.rem : 0), 0);
+  const totCredit = rows.reduce((s, x) => s + (x.rem < 0 ? -x.rem : 0), 0);
+  return hdr('الضرائب', 'ق.م.م والمستحقات الشهرية', '#/more') + `<div class="wrap">
+  <div class="card">
+    <div class="h"><span class="lbl">الباقي عليك (آخر الشهور)</span><span class="val num ${last.rem > 0 ? 'warn' : 'pos'}">${money(last.rem)}</span></div>
+    <div class="grid g3">
+      <div class="stat"><span class="k">مستحق عليك</span><span class="v num warn">${money(totDue)}</span></div>
+      <div class="stat"><span class="k">رصيد دائن لك</span><span class="v num pos">${money(totCredit)}</span></div>
+      <div class="stat"><span class="k">مسدد</span><span class="v num">${money(rows.reduce((s, x) => s + x.paid, 0))}</span></div>
+    </div>
+  </div>
+  ${openDue.length ? `<div class="card" style="border-color:#e8c98a;background:#fffdf6">
+    <div class="sec" style="margin:0 0 6px">مستحق لسه ما اتدفعش</div>
+    ${openDue.map(x => `<div class="kv"><span>شهر ${mlbl(x.m)}</span><b class="num ${x.rem > 0 ? 'warn' : 'pos'}">${money(Math.abs(x.rem))} ${x.rem > 0 ? 'عليك' : 'لك'}</b></div>`).join('')}
+  </div>` : '<div class="card"><div class="kv"><span>مفيش أي شهر عليه مبلغ متأخر</span><b class="num pos">تمام</b></div></div>'}
+  <div class="sec">بالشهر — نفس ترتيب الإقرار</div>
+  <div class="card tight">
+    ${rows.slice().reverse().map(x => `<div class="row" onclick="editTaxMonth('${x.m}')">
+      <div class="g"><b>${mlbl(x.m)}</b><span>ق.م.م ${money(x.out)} − مدخلات ${money(x.inp)} = ${money(x.due)} · سابق ${money(x.prev)} · مسدد ${money(x.paid)}</span></div>
+      <div class="a num ${x.rem > 0 ? 'warn' : 'pos'}">${money(x.rem)}<small>${x.rem > 0 ? 'مدين' : 'دائن'}</small></div></div>`).join('')}
+  </div>
+  <div class="inline" style="margin-top:10px">
+    <button class="btn" onclick="taxPdf()">معاينة وPDF</button>
+    <button class="btn ghost" onclick="taxXlsx()">إكسل</button>
+  </div>
+  <div style="font-size:11.5px;color:var(--mut);margin:8px 4px 0">ق.م.م بتتسحب أوتوماتيك من الفواتير الضريبية (${vatPct()}%). ضريبة المدخلات بتدخلها بإيدك لكل شهر. الرصيد الدائن السابق بيتسحب من نتيجة الشهر اللي قبله وتقدر تعدله.</div>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+function editTaxMonth(m) {
+  const r = taxMonthRec(m);
+  const out = taxOut(m);
+  openSheet('ضريبة ' + mlbl(m), [
+    { l: 'ضريبة المدخلات (مشتريات ومصروفات بضريبة)', t: 'num', v: r.input || 0 },
+    { l: 'الرصيد الدائن السابق (سيبه فاضي = أوتوماتيك)', t: 'num', v: r.prev == null ? '' : r.prev },
+    { l: 'ملاحظة', t: 'text', v: r.note || '' }
+  ], v => {
+    r.input = n2(v[0]);
+    r.prev = (String(v[1]).trim() === '') ? null : n2(v[1]);
+    r.note = v[2];
+    toast('اتحفظ · المستحقة ' + money(out - r.input));
+  });
+  const box = document.createElement('div');
+  box.style.cssText = 'margin:10px 0 0;padding:9px 11px;border-radius:10px;background:#eef3f9;color:#14284b;font-size:12.5px;line-height:1.7';
+  box.innerHTML = 'ق.م.م المحصلة من الفواتير الضريبية في الشهر: <b>' + money(out) + '</b> · المستحقة = <b>ق.م.م − المدخلات</b>';
+  const host = document.querySelector('#sheet .in');
+  if (host) host.insertBefore(box, host.querySelector('.inline'));
+  const payBtn = document.createElement('button');
+  payBtn.className = 'btn ghost sm';
+  payBtn.style.cssText = 'width:100%;margin-top:8px';
+  payBtn.textContent = '+ سداد للضرايب في الشهر ده';
+  payBtn.onclick = () => editTaxPay(m);
+  host && host.insertBefore(payBtn, host.querySelector('.inline'));
+  if ((r.pays || []).length) {
+    const lst = document.createElement('div');
+    lst.style.cssText = 'margin-top:8px;font-size:12px;color:#14284b';
+    lst.innerHTML = r.pays.map(p => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #dde5ef"><span>${dmy(p.d)}${p.t ? ' · ' + esc(p.t) : ''}</span><b>${money(p.a)}</b></div>`).join('');
+    host && host.insertBefore(lst, host.querySelector('.inline'));
+  }
+}
+function editTaxPay(m) {
+  const r = taxMonthRec(m);
+  openSheet('سداد ضرائب — ' + mlbl(m), [
+    { l: 'التاريخ', t: 'date', v: today() },
+    { l: 'المبلغ', t: 'num', v: 0 },
+    { l: 'ملاحظة', t: 'text', v: '' }
+  ], v => {
+    r.pays = r.pays || [];
+    r.pays.push({ id: uid('TX'), d: v[0], a: n2(v[1]), t: v[2] });
+    toast('اتسجل سداد ' + money(n2(v[1])));
+  });
+}
+function taxInner() {
+  const rows = taxRows();
+  const tot = rows.reduce((a, x) => { a.out += x.out; a.inp += x.inp; a.due += x.due; a.paid += x.paid; a.rem += x.rem; return a; }, { out: 0, inp: 0, due: 0, paid: 0, rem: 0 });
+  return `${shHead()}
+    <div class="sh-title">إقرار ضريبة القيمة المضافة — ملخص الشهور</div>
+    <div class="sh-meta">
+      <div><span>من / From</span><b class="num">${rows.length ? mlbl(rows[0].m) : '—'}</b></div>
+      <div><span>لـ / To</span><b class="num">${rows.length ? mlbl(rows[rows.length - 1].m) : '—'}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:9%">الشهر<br>Month</th>
+        <th style="width:13%">ضريبة القيمة المضافة (١)<br>Output VAT</th>
+        <th style="width:12%">ضريبة المدخلات (٢)<br>Input VAT</th>
+        <th style="width:13%">الضريبة المستحقة (١)-(٢)<br>Due</th>
+        <th style="width:12%">الرصيد الدائن السابق<br>Previous credit</th>
+        <th style="width:12%">النتيجة<br>Result</th>
+        <th style="width:11%">المسدد<br>Paid</th>
+        <th style="width:12%">الباقي<br>Remaining</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map(x => `<tr>
+          <td class="c">${mlbl(x.m)}</td>
+          <td class="c num">${money(x.out)}</td>
+          <td class="c num">${money(x.inp)}</td>
+          <td class="c num">${money(x.due)}</td>
+          <td class="c num">${money(x.prev)}</td>
+          <td class="c num"><b>${money(x.result)}</b></td>
+          <td class="c num">${money(x.paid)}</td>
+          <td class="c num"><b>${money(x.rem)}</b></td></tr>`).join('') || '<tr><td class="c" colspan="8">مفيش شهور مسجلة</td></tr>'}
+      </tbody>
+    </table>
+    <div class="sh-tot"><table>
+      <tr><td>إجمالي ضريبة القيمة المضافة (١) / Output VAT</td><td class="c num">${money(tot.out)}</td></tr>
+      <tr><td>إجمالي ضريبة المدخلات (٢) / Input VAT</td><td class="c num">${money(tot.inp)}</td></tr>
+      <tr class="main"><td>إجمالي المستحقة / Total due</td><td class="c num">${money(tot.due)}</td></tr>
+      <tr><td>إجمالي المسدد / Total paid</td><td class="c num">${money(tot.paid)}</td></tr>
+      <tr class="sub"><td>الباقي / Remaining (سالب = دائن لك)</td><td class="c num">${money(tot.rem)}</td></tr>
+    </table></div>
+    <div style="font-size:8pt;color:#66757f;margin-top:6px">النتيجة الموجبة مدين عليك، والسالب دائن لك ويترحّل للشهر اللي بعده.</div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+async function taxPdf() {
+  await previewPdf('إقرار الضريبة', taxInner(), 'اقرار الضريبة - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf');
+}
+function taxXlsx() {
+  try {
+    const rows = taxRows();
+    const sh = {
+      name: 'الضرائب', title: 'إقرار ضريبة القيمة المضافة', sub: 'ملخص الشهور',
+      cols: [{ h: 'الشهر', w: 12 }, { h: 'ضريبة القيمة المضافة (١)', w: 18, t: 'm' }, { h: 'ضريبة المدخلات (٢)', w: 17, t: 'm' }, { h: 'المستحقة (١)-(٢)', w: 16, t: 'm' }, { h: 'الرصيد الدائن السابق', w: 16, t: 'm' }, { h: 'النتيجة', w: 14, t: 'm' }, { h: 'المسدد', w: 13, t: 'm' }, { h: 'الباقي', w: 13, t: 'm' }],
+      rows: rows.map(x => [x.m, x.out, x.inp, x.due, x.prev, x.result, x.paid, x.rem]),
+      sums: [1, 2, 3, 5, 6, 7]
+    };
+    const pays = [];
+    rows.forEach(x => (x.r.pays || []).forEach(p => pays.push([x.m, p.d || '', +p.a || 0, p.t || ''])));
+    const sh2 = {
+      name: 'السداد', title: 'سداد الضرايب', sub: 'كل الدفعات',
+      cols: [{ h: 'الشهر', w: 12 }, { h: 'التاريخ', w: 13, t: 'd' }, { h: 'المبلغ', w: 14, t: 'm' }, { h: 'ملاحظة', w: 30 }],
+      rows: pays, sums: [2]
+    };
+    previewBook('إقرار الضريبة', [sh, sh2], 'اقرار الضريبة - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
 /* ============ sheet / forms ============ */
 let SHEET = null;
 function fhtml(f, i) {
@@ -4771,6 +4954,7 @@ function render() {
     else if (p[0] === 'eid') html = (p[1] === 'print') ? vEidPrint() : vEid();
     else if (p[0] === 'month') html = vMonth();
     else if (p[0] === 'rep') html = vRep();
+    else if (p[0] === 'tax') html = vTax();
     else if (p[0] === 'more') html = vMore();
     else if (p[0] === 'quote') html = p[1] ? (p[2] === 'print' ? vQuotePrint(p[1]) : vQuote(p[1])) : vQuoteList();
     else if (p[0] === 'set') html = vSet();
