@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 90;
+const BUILD = 91;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -367,6 +367,7 @@ function load() {
         if (fixPurch(d)) ch = true;
         if (fixEqOpen(d)) ch = true;
         if (!Array.isArray(d.compOpen)) { d.compOpen = []; ch = true; }
+        if (!d.coTax || typeof d.coTax !== 'object') { d.coTax = {}; ch = true; }
         if (!Array.isArray(d.eid)) { d.eid = []; ch = true; }
         if (!d.eidf || typeof d.eidf !== 'object') { d.eidf = { from: '', to: '' }; ch = true; }
         if (ch) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
@@ -404,6 +405,9 @@ const PARTNERS = () => {
   return [{ n: c.pn1 || 'عيد عبدالسلام', p: p1 }, { n: c.pn2 || 'ياسر عبدالسلام', p: p2 }];
 };
 const pshare = net => PARTNERS().map(x => ({ n: x.n, p: x.p, a: (net || 0) * x.p / 100 }));
+/* الرقم الضريبي لكل شركة */
+const coTaxOf = nm => (DB.coTax || {})[String(nm || '').trim()] || '';
+const setCoTax = (nm, no) => { const k = String(nm || '').trim(); if (!k) return; DB.coTax = DB.coTax || {}; if (String(no || '').trim()) DB.coTax[k] = String(no).trim(); };
 const stats = id => {
   const rows = ledgerOf(id);
   const op = eqOpenOf(id);
@@ -832,6 +836,7 @@ function vInv() {
       </div></div>`).join('') : '<div class="empty">مفيش فواتير</div>'}
   </div>
   <button class="btn" onclick="editInvoice(null,${taxed})" style="margin-top:6px">+ فاتورة جديدة</button>
+  <button class="btn ghost" onclick="invImportOpen()" style="margin-top:6px">استيراد فواتير (لصق أعمدة)</button>
   <button class="btn ghost" onclick="location.hash='#/tax'" style="margin-top:6px">تاب الضرائب — المستحق والسداد</button>
   ${taxed ? `<div class="sec">رصيد الضريبة</div>
   <div class="card tight"><div class="scroll"><table class="tbl">
@@ -902,6 +907,7 @@ function vCustOne(name) {
       <div class="stat"><span class="k">المتبقي</span><span class="v num ${st.remaining > 0 ? 'warn' : 'pos'}">${money(st.remaining)}</span></div>
     </div>
     ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
+    <div class="kv"><span>الرقم الضريبي</span><b class="num">${coTaxOf(name) ? esc(coTaxOf(name)) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoTax(${jsName})">تعديل</button></b></div>
     <div class="inline" style="margin-top:10px">
       <button class="btn" onclick="editPay(null,${jsName})">+ دفعة من الشركة</button>
       <button class="btn ghost sm" onclick="editCompOpen(null,${jsName})">+ رصيد افتتاحي</button>
@@ -2812,14 +2818,17 @@ function editPay(id, co) {
   const c = id ? DB.collections.find(x => x.id === id) : { cust: co || '', d: today(), a: 0, m: 'cash', t: '' };
   const opts = coList();
   if (c.cust && opts.indexOf(c.cust) < 0) opts.push(c.cust);
+  const openInv = DB.invoices.filter(i => String(i.co || '').trim() === String(c.cust || '').trim() && i.st === 'unpaid');
   openSheet(id ? 'تعديل دفعة' : 'دفعة من الشركة', [
     { l: 'الشركة', t: 'combo', v: c.cust || '', o: opts },
     { l: 'التاريخ', t: 'date', v: c.d },
     { l: 'المبلغ', t: 'num', v: c.a },
     { l: 'طريقة الدفع', t: 'select', v: c.m || 'cash', o: PAY_METHODS },
-    { l: 'ملاحظة', t: 'text', v: c.t }
+    { l: 'ملاحظة', t: 'text', v: c.t },
+    { l: 'علّم فواتير الشركة دي كمسددة' + (openInv.length ? ' (' + openInv.length + ' فاتورة لم تسدد)' : ''), t: 'check', v: openInv.length > 0 }
   ], v => {
     const o = { id: id || uid('C'), cust: v[0], d: v[1], a: v[2], m: v[3], t: v[4] };
+    const markPaid = !!v[5];
     if (!o.cust) { toast('اكتب اسم الشركة'); return; }
     const st = custMoves(o.cust, o.id);
     confirmBox(`
@@ -2832,7 +2841,8 @@ function editPay(id, co) {
       <div class="kv"><span>المتبقي بعد الدفعة</span><b class="num ${st.remaining - o.a > 0 ? 'warn' : 'pos'}">${money(st.remaining - o.a)}</b></div>`,
       () => {
         if (id) Object.assign(DB.collections.find(x => x.id === id), o); else DB.collections.push(o);
-        save(); rerender(); toast('اتسجلت الدفعة');
+        if (markPaid) DB.invoices.forEach(i => { if (String(i.co || '').trim() === String(o.cust).trim() && i.st === 'unpaid') i.st = 'paid'; });
+        save(); rerender(); toast(markPaid ? 'اتسجلت الدفعة والفواتير بقت مسددة' : 'اتسجلت الدفعة');
       });
   }, id ? () => { DB.collections = DB.collections.filter(x => x.id !== id); toast('اتحذفت'); } : null);
 }
@@ -4373,7 +4383,7 @@ function vTax() {
   </div>
   <div class="card tight">
     ${rows.slice().reverse().map(x => `<div class="row" onclick="editTaxMonth('${x.m}')">
-      <div class="g"><b>${mlbl(x.m)}${x.off ? ' <span class="chip ok">إقرار</span>' : ''}</b><span>ق.م.م ${money(x.out)} − مدخلات ${money(x.inp)} = ${money(x.due)} · سابق ${money(x.prev)} · مسدد ${money(x.paid)}${x.off && Math.abs(x.diff) > 0.5 ? ' · فرق عن الحساب ' + money(x.diff) : ''}</span></div>
+      <div class="g"><b>${mlbl(x.m)}${x.off ? ' <span class="chip ok">إقرار — مقفول</span>' : ''}</b><span>ق.م.م ${money(x.out)} − مدخلات ${money(x.inp)} = ${money(x.due)} · سابق ${money(x.prev)} · مسدد ${money(x.paid)}${x.off ? ' · الحساب الأوتوماتيك ' + money(x.resA) : ''}${x.off && Math.abs(x.diff) > 0.5 ? ' · فرق ' + money(x.diff) : ''}</span></div>
       <div class="a num ${x.rem > 0 ? 'warn' : 'pos'}">${money(x.rem)}<small>${x.rem > 0 ? 'مدين' : 'دائن'}</small></div></div>`).join('')}
   </div>
   <div class="sec">المشتريات (ضريبة المدخلات)</div>
@@ -4438,12 +4448,33 @@ function editTaxMonth(m) {
   payBtn.textContent = '+ سداد للضرايب في الشهر ده';
   payBtn.onclick = () => editTaxPay(m);
   host && host.insertBefore(payBtn, host.querySelector('.inline'));
+  if (r.off) {
+    const lock = document.createElement('div');
+    lock.style.cssText = 'margin:10px 0 0;padding:9px 11px;border-radius:10px;background:#fff8e8;border:1px solid #e8c98a;color:#5a4410;font-size:12.5px;line-height:1.8';
+    const ar = taxRows().find(x => x.m === m) || {};
+    lock.innerHTML = '<b>إقرار — مقفول</b><br>الشهر متسجل بأرقام إقرار يدوية، فأي فاتورة ضريبية أو مشتريات تتسجل بعد كده مش هتغيّر الأرقام ولا الرصيد المرحّل.<br>' +
+      'أرقام الإقرار: ق.م.م <b>' + money(r.off.out) + '</b> · مدخلات <b>' + money(r.off.inp) + '</b> · النتيجة <b>' + money(r.off.res) + '</b><br>' +
+      'الحساب الأوتوماتيك للمقارنة: ق.م.م <b>' + money(ar.outA || 0) + '</b> · مدخلات <b>' + money(ar.inpA || 0) + '</b> · النتيجة <b>' + money(ar.resA || 0) + '</b>' +
+      (Math.abs(ar.diff || 0) > 0.5 ? ' · فرق <b>' + money(ar.diff) + '</b>' : '');
+    host && host.insertBefore(lock, host.querySelector('.inline'));
+  }
   const offBtn = document.createElement('button');
   offBtn.className = 'btn ghost sm';
   offBtn.style.cssText = 'width:100%;margin-top:6px';
-  offBtn.textContent = r.off ? 'تعديل أرقام الإقرار الرسمي' : 'أدخل أرقام الإقرار الرسمي للشهر';
+  offBtn.textContent = r.off ? 'تعديل أرقام الإقرار الرسمي' : 'أدخل أرقام الإقرار الرسمي للشهر (يقفل الشهر)';
   offBtn.onclick = () => editTaxOfficial(m);
   host && host.insertBefore(offBtn, host.querySelector('.inline'));
+  if (r.off) {
+    const unlock = document.createElement('button');
+    unlock.className = 'btn ghost sm';
+    unlock.style.cssText = 'width:100%;margin-top:6px;color:#b3261e';
+    unlock.textContent = 'فتح الشهر للتعديل (يرجع للحساب الأوتوماتيك)';
+    unlock.onclick = () => {
+      if (!window.confirm('هتتشال أرقام الإقرار اليدوية والشهر يرجع للحساب الأوتوماتيك من الفواتير. متأكد؟')) return;
+      r.off = null; save(); closeSheet(); rerender(); toast('اتفتح الشهر — رجع أوتوماتيك');
+    };
+    host && host.insertBefore(unlock, host.querySelector('.inline'));
+  }
   if ((r.pays || []).length) {
     const lst = document.createElement('div');
     lst.style.cssText = 'margin-top:8px;font-size:12px;color:#14284b';
@@ -4830,6 +4861,90 @@ function taxImportDo() {
   location.hash = '#/tax'; render();
 }
 
+/* ---------- استيراد فواتير بأعمدة العميل ---------- */
+const INV_IMP_HINT = 'اسم الشركة | الرقم الضريبي | التاريخ | المبلغ | 14% | 3% | الإجمالي بعد 3% | الحالة';
+const INV_IMP_SAMPLE = 'محمد مصطفي جمعه مصطفي وشريكته يورونوكس للهندسة والمقاولات | 347774938 | 2026-07-21 | 21000 | 2940 | 630 | 23310 | لم تسدد\nالشركه الدوليه لمشروعات التصنيع الزراعى بيتى | 706002954 | 2026-08-04 | 200000 | 28000 | 6000 | 222000 | لم تسدد';
+function normImpDate(s) {
+  const t = String(s || '').trim();
+  let m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(t);
+  if (m) return m[1] + '-' + pad2(m[2]) + '-' + pad2(m[3]);
+  m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(t);
+  if (m) return m[3] + '-' + pad2(m[2]) + '-' + pad2(m[1]);
+  return '';
+}
+function invImportOpen() {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in" style="max-height:92vh;overflow:auto">
+    <h3>استيراد فواتير</h3>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.9;margin-bottom:8px">
+      سطر لكل فاتورة بنفس ترتيب الأعمدة:<br><b>${INV_IMP_HINT}</b><br>
+      التاريخ بأي شكل (2026-07-21 أو 21/07/2026). لو سببت ١٤٪ و٣٪ فاضيين التطبيق يحسبهم لوحده، ولو كتبتهم بيستخدم أرقامك ويوريك الفرق.<br>
+      الرقم الضريبي بيتحفظ على الشركة.
+    </div>
+    <textarea id="invimp" style="width:100%;min-height:150px;padding:9px;border:1px solid var(--line);border-radius:10px;font-family:inherit;font-size:12.5px" dir="ltr">${INV_IMP_SAMPLE}</textarea>
+    <div id="invimp_prev" style="margin-top:8px;font-size:12px"></div>
+    <div class="inline" style="margin-top:10px">
+      <button class="btn" onclick="invImportPreview()">معاينة</button>
+      <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+    </div>
+    <button class="btn danger" id="invimp_go" style="margin-top:8px;display:none" onclick="invImportDo()">تأكيد الاستيراد</button>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
+  document.body.appendChild(el);
+}
+function invImportPreview() {
+  const txt = (document.getElementById('invimp') || {}).value || '';
+  const rows = [];
+  txt.split(/\n+/).forEach(line => {
+    const p = line.split('|').map(x => x.trim());
+    if (!p[0] || p.length < 4) return;
+    const amt = n2(p[3]);
+    if (!amt) return;
+    const d = normImpDate(p[2]);
+    const vat = (p[4] === '' || p[4] == null) ? Math.round(amt * vatPct()) / 100 : n2(p[4]);
+    const wh = (p[5] === '' || p[5] == null) ? Math.round(amt * whPct()) / 100 : n2(p[5]);
+    const gross = Math.round((amt + vat - wh) * 100) / 100;
+    const given = (p[6] === '' || p[6] == null) ? null : n2(p[6]);
+    const stTxt = String(p[7] || '').trim();
+    const st = /مسدد|خالص|مدفوع|paid/i.test(stTxt) ? 'paid' : 'unpaid';
+    rows.push({ co: compOpenMatch(p[0]), raw: p[0], taxNo: String(p[1] || '').trim(), d: d, amt: amt, vat: vat, wh: wh, gross: gross, given: given, diff: given == null ? 0 : Math.round((gross - given) * 100) / 100, st: st, stTxt: stTxt });
+  });
+  const box = document.getElementById('invimp_prev');
+  const go = document.getElementById('invimp_go');
+  if (!rows.length) { box.innerHTML = '<b style="color:#b3261e">مفيش سطور مفهومة — كل سطر لازم ٤ خانات على الأقل</b>'; go.style.display = 'none'; return; }
+  window.__invImp = rows;
+  box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">${rows.length} فاتورة:</div>` + rows.map(r => `<div style="border-bottom:1px dashed #dde5ef;padding:4px 0">
+    <div style="display:flex;justify-content:space-between;gap:6px"><span>${esc(r.co)}${r.taxNo ? ' · <span dir="ltr">' + esc(r.taxNo) + '</span>' : ''}</span><b class="num">${money(r.gross)}</b></div>
+    <div style="color:#5a6b80">${r.d ? dmy(r.d) : '<b style="color:#b3261e">تاريخ مش مفهوم</b>'} · مبلغ ${money(r.amt)} + ض ${money(r.vat)} − خصم ${money(r.wh)} = ${money(r.gross)} · ${r.st === 'paid' ? 'مسددة' : 'لم تسدد'}${r.diff ? ' · <b style="color:#b3261e">فرق ' + money(r.diff) + ' عن رقمك</b>' : ''}</div></div>`).join('');
+  go.style.display = '';
+}
+function invImportDo() {
+  const rows = window.__invImp || [];
+  const ok = rows.filter(r => r.co && r.d && r.amt);
+  if (!ok.length) return toast('مفيش سطور كاملة (اسم شركة + تاريخ + مبلغ)');
+  if (!window.confirm('هيتحفظ ' + ok.length + ' فاتورة ضريبية. متأكد؟')) return;
+  DB.invoices = DB.invoices || [];
+  ok.forEach(r => {
+    DB.invoices.push({ id: uid('I'), taxed: true, co: r.co, taxNo: r.taxNo || coTaxOf(r.co), po: '', d: r.d, amt: r.amt, st: r.st, bank: '', note: '', costs: [], eq: '' });
+    if (r.taxNo) setCoTax(r.co, r.taxNo);
+  });
+  save(); closeSheet(); rerender();
+  toast('اتحفظت ' + ok.length + ' فاتورة');
+}
+
+/* ---------- الرقم الضريبي للشركة ---------- */
+function editCoTax(name) {
+  openSheet('الرقم الضريبي — ' + name, [
+    { l: 'الرقم الضريبي', t: 'text', v: coTaxOf(name) }
+  ], v => {
+    setCoTax(name, v[0]);
+    (DB.invoices || []).forEach(i => { if (String(i.co || '').trim() === String(name).trim() && !String(i.taxNo || '').trim()) i.taxNo = String(v[0] || '').trim(); });
+    toast('اتحفظ الرقم الضريبي');
+  });
+}
+
 /* ---------- أرصدة افتتاحية للشركات ---------- */
 function compOpenMatch(nm) {
   const raw = String(nm || '').trim();
@@ -5039,11 +5154,11 @@ function editLedger(id, eqId) {
 }
 
 function editInvoice(id, taxed, eqId) {
-  const i = id ? DB.invoices.find(x => x.id === id) : { taxed: !!taxed, co: '', taxNo: '', d: today(), amt: 0, st: 'paid', bank: '', po: '', note: '', costs: [], eq: eqId || '' };
+  const i = id ? DB.invoices.find(x => x.id === id) : { taxed: !!taxed, co: '', taxNo: '', d: today(), amt: 0, st: 'unpaid', bank: '', po: '', note: '', costs: [], eq: eqId || '' };
   const costsTxt = (i.costs || []).map(c => c.t + ' | ' + c.a).join('\n');
   const eqOpts = [['', 'بدون معدة']].concat(DB.equipment.filter(e => e.mode === 'ledger').map(e => [e.id, e.name]));
   openSheet(id ? 'تعديل فاتورة' : 'فاتورة جديدة', [
-    { l: 'الشركة', t: 'text', v: i.co },
+    { l: 'الشركة', t: 'combo', v: i.co, o: coList() },
     { l: 'الرقم الضريبي', t: 'text', v: i.taxNo },
     { l: 'أمر الشراء', t: 'text', v: i.po },
     { l: 'التاريخ', t: 'date', v: i.d },
@@ -5060,6 +5175,7 @@ function editInvoice(id, taxed, eqId) {
     const o = { id: id || uid('I'), taxed: i.taxed, co: v[0], taxNo: v[1], po: v[2], d: v[3], amt: v[4], st: v[5], bank: v[6], note: v[7], costs, eq: v[9] || '' };
     if (id) Object.assign(DB.invoices.find(x => x.id === id), o);
     else DB.invoices.push(o);
+    setCoTax(o.co, o.taxNo);
     toast('تم الحفظ');
   }, id ? () => { DB.invoices = DB.invoices.filter(x => x.id !== id); toast('اتحذفت'); } : null);
 }
