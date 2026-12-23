@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 157;
+const BUILD = 158;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4425,12 +4425,21 @@ function currentStatus() {
   let taxBal = 0;
   try { const tr = taxRows(); taxBal = tr.length ? (+tr[tr.length - 1].rem || 0) : 0; } catch (e) { taxBal = 0; }
   const taxDue = taxBal > 0.5 ? taxBal : 0;
+  /* مستحقات الأشخاص: أي شخص ليه رصيد (دفع من جيبه أكتر من اللي استلمه) */
+  const peopleDueRows = [];
+  try {
+    (DB.people || []).forEach(pp => {
+      const st = personStmt(pp.id, '');
+      if (st.rem > 0.5) peopleDueRows.push({ id: pp.id, name: pp.name, a: Math.round(st.rem) });
+    });
+  } catch (e) {}
+  const peopleDue = peopleDueRows.reduce((s2, x) => s2 + x.a, 0);
   const ours = coDue + invDue;
-  const onUs = debts + taxDue;
+  const onUs = debts + taxDue + peopleDue;
   const net = ours - onUs;
   const prof = profitCols().tot.net;
   return { coDue: coDue, coDueRows: coDueRows, invDue: invDue, unpaidOutside: unpaidOutside, unpaidAll: unpaidAll,
-    debts: debts, debtsOpen: debtsOpen, taxDue: taxDue, taxBal: taxBal, ours: ours, onUs: onUs, net: net, profit: prof };
+    debts: debts, debtsOpen: debtsOpen, taxDue: taxDue, taxBal: taxBal, peopleDue: peopleDue, peopleDueRows: peopleDueRows, ours: ours, onUs: onUs, net: net, profit: prof };
 }
 function curStatusHtml() {
   const c = currentStatus();
@@ -4443,7 +4452,8 @@ function curStatusHtml() {
     <div class="kv" style="border-top:1px solid var(--line)"><span>فلوس علينا</span><b class="num ${c.onUs > 0 ? 'warn' : 'pos'}">${money(c.onUs)}</b></div>
     ${c.debts ? `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· ديون مفتوحة (${c.debtsOpen.length})</span><span class="num">${money(c.debts)}</span></div>` : ''}
     ${c.taxDue ? `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· ضرائب مستحقة</span><span class="num">${money(c.taxDue)}</span></div>` : ''}
-    ${(!c.debts && !c.taxDue) ? '<div style="font-size:11.5px;color:#5a6b80;padding:1px 14px">مفيش مستحقات مسجلة علينا</div>' : ''}
+    ${(c.peopleDueRows || []).map(x => `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· مستحق لـ ${esc(x.name)}</span><span class="num">${money(x.a)}</span></div>`).join('')}
+    ${(!c.debts && !c.taxDue && !c.peopleDue) ? '<div style="font-size:11.5px;color:#5a6b80;padding:1px 14px">مفيش مستحقات مسجلة علينا</div>' : ''}
     <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">صافي الوضع الحالي = لينا − علينا</span><b class="num" style="font-size:15px">${money(c.net)}</b></div>
   </div>`;
 }
@@ -4455,7 +4465,8 @@ function dailyInner() {
     + c.unpaidOutside.map(i => `<tr><td>فاتورة ${esc(i.co)} — ${dmy(i.d)}</td><td class="c num">${money(invTotal(i).gross)}</td></tr>`).join('');
   const onUsRows = (c.debts ? `<tr><td>ديون مفتوحة (${c.debtsOpen.length})</td><td class="c num">${money(c.debts)}</td></tr>` : '')
     + (c.taxDue ? `<tr><td>ضرائب مستحقة</td><td class="c num">${money(c.taxDue)}</td></tr>` : '')
-    + ((!c.debts && !c.taxDue) ? '<tr><td>مفيش مستحقات مسجلة علينا</td><td class="c num">0</td></tr>' : '');
+    + (c.peopleDueRows || []).map(x => `<tr><td>مستحق لـ ${esc(x.name)}</td><td class="c num">${money(x.a)}</td></tr>`).join('')
+    + ((!c.debts && !c.taxDue && !c.peopleDue) ? '<tr><td>مفيش مستحقات مسجلة علينا</td><td class="c num">0</td></tr>' : '');
   const dayRows = dm.map(r => `<tr><td>${dmy(t)}</td><td>${esc(r.kind)}</td><td>${esc(r.who || '')}</td><td>${esc(r.eq || '')}</td><td>${esc(r.desc || '')}</td><td class="c num">${money(r.a)}</td></tr>`).join('');
   return `${shHead()}
     <div class="sh-title">تقرير يومي — ${dmy(t)}</div>
@@ -4502,7 +4513,7 @@ function dailyXlsx() {
     const s2 = {
       name: 'علينا', title: 'فلوس علينا — ' + dmy(t), sub: dmy(t),
       cols: [{ h: 'البيان', w: 34 }, { h: 'المبلغ', w: 16, t: 'm' }],
-      rows: (c.debts ? [['ديون مفتوحة', c.debts]] : []).concat(c.taxDue ? [['ضرائب مستحقة', c.taxDue]] : []).concat([['الإجمالي', c.onUs], ['صافي الوضع الحالي', c.net]]),
+      rows: (c.debts ? [['ديون مفتوحة', c.debts]] : []).concat(c.taxDue ? [['ضرائب مستحقة', c.taxDue]] : []).concat((c.peopleDueRows || []).map(x => ['مستحق لـ ' + x.name, x.a])).concat([['الإجمالي', c.onUs], ['صافي الوضع الحالي', c.net]]),
       sums: [1]
     };
     const s3 = {
@@ -4570,7 +4581,8 @@ function vDaily() {
     <div class="kv" style="border-top:1px solid var(--line);margin-top:6px"><span>فلوس علينا</span><b class="num ${c.onUs > 0 ? 'warn' : 'pos'}">${money(c.onUs)}</b></div>
     ${c.debts ? `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· ديون مفتوحة (${c.debtsOpen.length})</span><span class="num">${money(c.debts)}</span></div>` : ''}
     ${c.taxDue ? `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· ضرائب مستحقة</span><span class="num">${money(c.taxDue)}</span></div>` : ''}
-    ${(!c.debts && !c.taxDue) ? '<div style="font-size:12px;color:#5a6b80;padding:1px 14px">مفيش مستحقات مسجلة علينا</div>' : ''}
+    ${(c.peopleDueRows || []).map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;color:#5a6b80;padding:1px 14px"><span>· مستحق لـ ${esc(x.name)}</span><span class="num">${money(x.a)}</span></div>`).join('')}
+    ${(!c.debts && !c.taxDue && !c.peopleDue) ? '<div style="font-size:12px;color:#5a6b80;padding:1px 14px">مفيش مستحقات مسجلة علينا</div>' : ''}
     <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">صافي الوضع الحالي = لينا − علينا</span><b class="num" style="font-size:15px">${money(c.net)}</b></div>
   </div>
   <div class="sec">حركة النهارده — ${dmy(t)}</div>
