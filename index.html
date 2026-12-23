@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 107;
+const BUILD = 108;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -936,7 +936,7 @@ function vCust() {
 function vCustOne(name) {
   name = decodeURIComponent(name);
   const stFull = custMoves(name);
-  const mv = stFull.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
+  const mv = stFull.moves.filter(x => !x.dupOpen && secOn(x.k === 'pay' ? 'pay' : 'work'));
   let run2 = 0;
   mv.forEach(x => { if (!x.pre && !x.info) run2 += (x.k === 'pay' ? -x.a : x.a); x.after = run2; });
   const st = { moves: mv, billed: mv.filter(x => x.k !== 'pay' && !x.pre && !x.info).reduce((a, x) => a + x.a, 0), paid: mv.filter(x => x.k === 'pay' && !x.pre).reduce((a, x) => a + x.a, 0), remaining: 0 };
@@ -2866,14 +2866,22 @@ function custMoves(name, excludeId) {
     .forEach(c => mv.push({ id: c.id, d: c.d || '', k: 'pay', t: c.t || 'دفعة', m: c.m || 'cash', a: +c.a || 0 }));
   mv.sort((x, y) => String(x.d || '9999-99-99').localeCompare(String(y.d || '9999-99-99')) || (x.k === 'pay' ? 1 : 0) - (y.k === 'pay' ? 1 : 0));
   const cut = coCut(name);
-  mv.forEach(x => { if (!x.info && x.k !== 'open') x.pre = isPre(x.d, cut); });
+  const openLeft = mv.filter(x => x.k === 'open' && !x.info).map(x => x.a);
+  mv.forEach(x => {
+    if (x.info || x.k === 'open') return;
+    x.pre = isPre(x.d, cut);
+    if (x.pre && x.k === 'work') {
+      const at = openLeft.findIndex(v => Math.abs(v - x.a) < 0.5);
+      if (at >= 0) { openLeft.splice(at, 1); x.dupOpen = true; }
+    }
+  });
   let run = 0;
   mv.forEach(x => { if (!x.info && !x.pre) run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
   const billed = mv.filter(x => x.k !== 'pay' && !x.info && !x.pre).reduce((s, x) => s + x.a, 0);
   const paid = mv.filter(x => x.k === 'pay' && !x.pre).reduce((s, x) => s + x.a, 0);
   const openAmt = mv.filter(x => x.k === 'open' && !x.info).reduce((s, x) => s + x.a, 0);
   const infoAmt = mv.filter(x => x.info).reduce((s, x) => s + x.a, 0);
-  const preAmt = mv.filter(x => x.pre).reduce((s, x) => s + x.a, 0);
+  const preAmt = mv.filter(x => x.pre && !x.dupOpen).reduce((s, x) => s + x.a, 0);
   return { moves: mv, billed, paid, openAmt, infoAmt, preAmt, cut: cut, remaining: billed - paid, nWork: mv.filter(x => x.k === 'work').length, nPay: mv.filter(x => x.k === 'pay').length };
 }
 
@@ -2977,7 +2985,7 @@ function shSign() {
 }
 function custMovesSel(name) {
   const full = custMoves(name);
-  const mv = full.moves.filter(x => secOn(x.k === 'pay' ? 'pay' : 'work'));
+  const mv = full.moves.filter(x => !x.dupOpen && secOn(x.k === 'pay' ? 'pay' : 'work'));
   let run = 0;
   mv.forEach(x => { if (!x.info && !x.pre) run += (x.k === 'pay' ? -x.a : x.a); x.after = run; });
   return {
@@ -2986,7 +2994,7 @@ function custMovesSel(name) {
     paid: mv.filter(x => x.k === 'pay' && !x.pre).reduce((a, x) => a + x.a, 0),
     openAmt: mv.filter(x => x.k === 'open' && !x.info).reduce((a, x) => a + x.a, 0),
     infoAmt: mv.filter(x => x.info).reduce((a, x) => a + x.a, 0),
-    preAmt: mv.filter(x => x.pre).reduce((a, x) => a + x.a, 0),
+    preAmt: mv.filter(x => x.pre && !x.dupOpen).reduce((a, x) => a + x.a, 0),
     remaining: 0
   };
 }
