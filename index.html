@@ -285,7 +285,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 65;
+const BUILD = 66;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -823,6 +823,7 @@ function vDrv() {
       <a class="btn ghost sm" href="#/drv/${o.d.id}" onclick="event.stopPropagation()" style="text-decoration:none">صفحة السواق</a>
     </div></div>`).join('')}
   </div>
+  <button class="btn ghost" onclick="drvRangeOpen()" style="margin-top:6px">كشف حساب لفترة (من تاريخ لـ تاريخ)</button>
   <button class="btn ghost" onclick="addDriver()" style="margin-top:6px">+ سواق جديد</button>
   <div style="height:8px"></div></div>` + nav('drv');
 }
@@ -3743,6 +3744,150 @@ function editExpenseTab(id) {
   } else {
     expFormOpen(today(), UI.expBy || '', '', null, '');
   }
+}
+
+/* ---------- كشف حساب لفترة (من تاريخ لـ تاريخ) ---------- */
+function drvRangeOpen() {
+  const ds = DB.drivers;
+  if (!ds.length) return toast('مفيش سواقين');
+  const f = mkey(today()) + '-01';
+  openSheet('كشف حساب — فترة', [
+    { l: 'السواق', t: 'select', v: UI.rangeDrv || ds[0].id, o: ds.map(d => [d.id, d.name]) },
+    { l: 'من تاريخ', t: 'date', v: UI.rangeFrom || f },
+    { l: 'لـ تاريخ', t: 'date', v: UI.rangeTo || today() }
+  ], v => {
+    if (!v[0]) return toast('اختار السواق');
+    UI.rangeDrv = v[0]; UI.rangeFrom = v[1]; UI.rangeTo = v[2];
+    drvRangePdf(v[0], v[1], v[2]);
+  });
+}
+function drvRangeRows(id, f, t) {
+  const inR = d => (!f || String(d || '') >= f) && (!t || String(d || '') <= t);
+  const ls = DB.driverLines.filter(l => l.drv === id && inR(l.d))
+    .sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
+  const days = ls.filter(l => l.k === 'day' || l.k === 'add' || !l.k);
+  const d600 = days.filter(l => l.off || l.dtag === 'o');
+  const d750 = days.filter(l => !(l.off || l.dtag === 'o') && l.dtag === 'd');
+  const dT = days.filter(l => !(l.off || l.dtag === 'o') && l.dtag !== 'd');
+  const hrs = days.reduce((s, l) => s + (hrsBetween(l.from, l.to) || 0), 0);
+  const otH = days.reduce((s, l) => s + (+l.ot || 0), 0);
+  const dailyAmt = days.reduce((s, l) => s + (+l.daily || 0), 0);
+  const otAmt = days.reduce((s, l) => s + (+l.ot || 0) * (+l.r || 0), 0);
+  const adv = ls.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
+  const paid = ls.filter(l => l.k === 'pay' || l.k === 'ppay').reduce((s, l) => s + (+l.daily || 0), 0);
+  const exp = ls.filter(l => l.k === 'dexp');
+  const expT = exp.reduce((s, l) => s + (+l.daily || 0), 0);
+  const sal = dailyAmt + otAmt;
+  const due = sal + expT;
+  return { ls, days, d750, d600, dT, hrs, otH, dailyAmt, otAmt, sal, adv, paid, exp, expT, due, rem: due - adv - paid };
+}
+function drvRangeInner(id, f, t) {
+  const d = DB.drivers.find(x => x.id === id); if (!d) throw new Error('السواق مش موجود');
+  const st = drvRangeRows(id, f, t);
+  const kindOf = l => l.off || l.dtag === 'o' ? 'يوم بدون شغل' : (l.dtag === 'd' ? 'يوم كامل' : ((l.from && l.to) ? 'وقتين' : (l.k === 'add' ? 'إضافة' : 'يوم')));
+  return `${shHead()}
+    <div class="sh-title">كشف حساب — ${esc(d.name)}</div>
+    <div class="sh-meta">
+      <div><span>السائق / Driver</span><b>${esc(d.name)}</b></div>
+      <div><span>من / From</span><b class="num">${dmy(f)}</b></div>
+      <div><span>لـ / To</span><b class="num">${dmy(t)}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+      <div><span>نظام السواق / System</span><b>${esc(drvModeTxt(d))}</b></div>
+    </div>
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:6%">#</th>
+        <th style="width:13%">التاريخ<br>Date</th>
+        <th style="width:14%">نوع اليوم<br>Type</th>
+        <th style="width:14%">من — لـ<br>From — To</th>
+        <th style="width:9%">ساعات<br>Hours</th>
+        <th style="width:10%">إضافي<br>OT</th>
+        <th style="width:12%">اليومية<br>Daily</th>
+        <th style="width:12%">الإجمالي<br>Total</th>
+      </tr></thead>
+      <tbody>
+        ${st.days.map((l, i) => `<tr>
+          <td class="c num">${i + 1}</td>
+          <td class="c num">${dmy(l.d)}</td>
+          <td class="c">${esc(kindOf(l))}${l.eq ? ' · ' + esc(eqName(l.eq)) : ''}</td>
+          <td class="c num">${(l.from && l.to) ? (l.from + ' — ' + l.to) : '—'}</td>
+          <td class="c num">${hrsBetween(l.from, l.to) == null ? '' : hrsBetween(l.from, l.to)}</td>
+          <td class="c num">${(+l.ot ? money(l.ot) + ' × ' + money(l.r) : '')}</td>
+          <td class="c num">${money(l.daily)}</td>
+          <td class="c num">${money((+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</td></tr>`).join('')}
+        ${st.days.length ? '' : '<tr><td class="c" colspan="8">مفيش أيام في الفترة دي</td></tr>'}
+      </tbody>
+    </table>
+    <div style="height:8px"></div>
+    <div class="sh-title" style="font-size:11pt">المصروفات اللي دفعها من جيبه في الفترة</div>
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:6%">#</th>
+        <th style="width:14%">التاريخ<br>Date</th>
+        <th style="width:22%">النوع<br>Type</th>
+        <th>البيان / Details</th>
+        <th style="width:15%">المبلغ<br>Amount</th>
+      </tr></thead>
+      <tbody>
+        ${st.exp.map((l, i) => `<tr>
+          <td class="c num">${i + 1}</td>
+          <td class="c num">${dmy(l.d)}</td>
+          <td class="c">${esc(l.expType || 'مصروف')}</td>
+          <td>${esc(l.t || '')}${l.eq ? ' — ' + esc(eqName(l.eq)) : ''}</td>
+          <td class="c num">${money(l.daily)}</td></tr>`).join('')}
+        ${st.exp.length ? '' : '<tr><td class="c" colspan="5">مفيش مصروفات في الفترة دي</td></tr>'}
+      </tbody>
+    </table>
+    <div class="sh-tot">
+      <table>
+        <tr><td>أيام: يوم كامل / أيام وقتين / بدون شغل</td><td class="c num">${st.d750} / ${st.dT} / ${st.d600}</td></tr>
+        <tr><td>الساعات / Hours · الإضافي / OT h</td><td class="c num">${money(st.hrs)} · ${money(st.otH)}</td></tr>
+        <tr><td>اليوميات / Daily</td><td class="c num">${money(st.dailyAmt)}</td></tr>
+        <tr><td>الإضافي / OT</td><td class="c num">${money(st.otAmt)}</td></tr>
+        <tr><td>مرتب الفترة / Salary</td><td class="c num">${money(st.sal)}</td></tr>
+        <tr><td>إجمالي المصروفات / Expenses</td><td class="c num">${money(st.expT)}</td></tr>
+        <tr class="main"><td>إجمالي المستحق / Total Due</td><td class="c num">${money(st.due)}</td></tr>
+        <tr><td>السلف / Advances</td><td class="c num">${money(st.adv)}</td></tr>
+        <tr><td>المدفوع / Paid</td><td class="c num">${money(st.paid)}</td></tr>
+        <tr class="sub"><td>المتبقي / Remaining</td><td class="c num">${money(st.rem)}</td></tr>
+      </table>
+    </div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+function drvRangeName(d, f, t) {
+  return 'كشف حساب - ' + String(d.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(f)).replace(/\//g, '-') + ' لـ ' + String(dmy(t)).replace(/\//g, '-');
+}
+async function drvRangePdf(id, f, t) {
+  const d = DB.drivers.find(x => x.id === id); if (!d) return;
+  await previewPdf('كشف حساب — ' + d.name, drvRangeInner(id, f, t), drvRangeName(d, f, t) + '.pdf');
+}
+async function drvRangeXlsx(id, f, t) {
+  const d = DB.drivers.find(x => x.id === id); if (!d) return;
+  try {
+    toast('بنجهّز الإكسل…');
+    const st = drvRangeRows(id, f, t);
+    const kindOf = l => l.off || l.dtag === 'o' ? 'بدون شغل' : (l.dtag === 'd' ? 'يوم كامل' : ((l.from && l.to) ? 'وقتين' : 'يوم'));
+    const s1 = {
+      name: 'أيام الفترة', title: 'كشف حساب ' + d.name, sub: dmy(f) + ' — ' + dmy(t),
+      cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'نوع اليوم', w: 13 }, { h: 'من الساعة', w: 11 }, { h: 'لـ الساعة', w: 11 }, { h: 'المعدة', w: 18 }, { h: 'الساعات', w: 10, t: 'n' }, { h: 'إضافي', w: 9, t: 'n' }, { h: 'سعر الساعة', w: 12, t: 'm' }, { h: 'اليومية', w: 12, t: 'm' }, { h: 'الإجمالي', w: 13, t: 'm' }],
+      rows: st.days.map(l => [l.d || '', kindOf(l), l.from || '', l.to || '', l.eq ? eqName(l.eq) : '', (hrsBetween(l.from, l.to) == null ? '' : hrsBetween(l.from, l.to)), (+l.ot || 0), (+l.r || 0), (+l.daily || 0), (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0)]),
+      sums: [9]
+    };
+    const s2 = {
+      name: 'المصروفات', title: 'مصروفات ' + d.name, sub: dmy(f) + ' — ' + dmy(t),
+      cols: [{ h: 'التاريخ / Date', w: 13, t: 'd' }, { h: 'النوع', w: 16 }, { h: 'البيان / Details', w: 34 }, { h: 'المبلغ', w: 14, t: 'm' }],
+      rows: st.exp.map(l => [l.d || '', l.expType || 'مصروف', (l.t || '') + (l.eq ? ' — ' + eqName(l.eq) : ''), (+l.daily || 0)]),
+      sums: [3]
+    };
+    const s3 = {
+      name: 'الإجماليات', title: 'إجماليات الفترة', sub: d.name + ' · ' + dmy(f) + ' — ' + dmy(t),
+      cols: [{ h: 'البند', w: 30 }, { h: 'القيمة', w: 16, t: 'm' }],
+      rows: [['أيام يوم كامل', st.d750], ['أيام وقتين', st.dT], ['أيام بدون شغل', st.d600], ['الساعات', st.hrs], ['ساعات إضافي', st.otH], ['اليوميات', st.dailyAmt], ['الإضافي', st.otAmt], ['مرتب الفترة', st.sal], ['المصروفات', st.expT], ['إجمالي المستحق', st.due], ['السلف', st.adv], ['المدفوع', st.paid], ['المتبقي', st.rem]],
+      sums: [1]
+    };
+    previewBook('كشف حساب — ' + d.name, [s1, s2, s3], drvRangeName(d, f, t) + '.xlsx');
+  } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
 /* ============ sheet / forms ============ */
