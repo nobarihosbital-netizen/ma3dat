@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 121;
+const BUILD = 122;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3339,6 +3339,9 @@ function drvSheetInner(id) {
   const d = DB.drivers.find(x => x.id === id); if (!d) throw new Error('السواق مش موجود');
   const st = drvAllLines(id);
   const KIND = { day: 'يوم', add: 'إضافة', pay: 'دفعة', adv: 'سلفة', mdrv: 'يدوي', dexp: 'مصروف', ppay: 'دفعة' };
+  const _ls = st.ls.filter(l => secOn(l.k === 'adv' ? 'adv' : (l.k === 'pay' || l.k === 'ppay') ? 'pay' : 'day'));
+  let _run = 0;
+  _ls.forEach(l => { _run += (l.k === 'pay' || l.k === 'adv' || l.k === 'ppay') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0); l._bal = _run; });
   return `${shHead()}
     <div class="sh-title">كل أيام ${esc(d.name)} — All Days</div>
     <div class="sh-meta">
@@ -3354,18 +3357,20 @@ function drvSheetInner(id) {
         <th>المعدة / Equipment</th>
         <th style="width:10%">إضافي<br>OT</th>
         <th style="width:12%">اليومية<br>Daily</th>
-        <th style="width:14%">الإجمالي<br>Total</th>
+        <th style="width:13%">الإجمالي<br>Total</th>
+        <th style="width:14%">الرصيد<br>Balance</th>
       </tr></thead>
       <tbody>
-        ${st.ls.filter(l => secOn(l.k === 'adv' ? 'adv' : (l.k === 'pay' || l.k === 'ppay') ? 'pay' : 'day')).map((l, i) => `<tr>
+        ${_ls.map((l, i) => `<tr>
           <td class="c num">${i + 1}</td>
           <td class="c num">${dmy(l.d)}</td>
           <td class="c num">${(l.k !== 'pay' && l.from && l.to) ? (l.from + ' — ' + l.to) : KIND[l.k] || ''}</td>
           <td>${esc(l.k === 'dexp' ? ((l.expType || '') + ' — ' + (l.t || '')) : (l.eq ? eqName(l.eq) : (l.t || '')))}</td>
           <td class="c num">${(l.k !== 'pay' && l.ot) ? money(l.ot) : ''}</td>
           <td class="c num">${money(l.daily)}</td>
-          <td class="c num">${money((l.k === 'pay' || l.k === 'adv' || l.k === 'ppay') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</td></tr>`).join('')}
-        ${st.ls.length ? '' : '<tr><td class="c" colspan="7">مفيش أيام مسجلة</td></tr>'}
+          <td class="c num">${money((l.k === 'pay' || l.k === 'adv' || l.k === 'ppay') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))}</td>
+          <td class="c num"><b>${money(l._bal)}</b></td></tr>`).join('')}
+        ${_ls.length ? '' : '<tr><td class="c" colspan="8">مفيش أيام مسجلة</td></tr>'}
       </tbody>
     </table>
     <div class="sh-tot">
