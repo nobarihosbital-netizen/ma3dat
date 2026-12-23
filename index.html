@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 113;
+const BUILD = 115;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -419,8 +419,19 @@ const setCoTax = (nm, no) => { const k = String(nm || '').trim(); if (!k) return
 /* ربط الشركة بمعدة */
 function coKey(n) { return nmNorm(n).replace(/^(شركه|شركة|مؤسسه|مؤسسة)\s+/, '').trim(); }
 const coSame = (a, b) => { const x = String(a || ''), y = String(b || ''); if (!x || !y) return false; return x.trim() === y.trim() || coKey(x) === coKey(y); };
-const coEqOf = nm => (DB.coEq || {})[String(nm || '').trim()] || '';
-const setCoEq = (nm, eqId) => { const k = String(nm || '').trim(); if (!k) return; DB.coEq = DB.coEq || {}; if (eqId) DB.coEq[k] = eqId; else delete DB.coEq[k]; };
+const coEqOf = nm => {
+  const m = DB.coEq || {}; const k = String(nm || '').trim();
+  if (m[k]) return m[k];
+  const hit = Object.keys(m).find(x => coSame(x, k));
+  return hit ? m[hit] : '';
+};
+const setCoEq = (nm, eqId) => {
+  const k = String(nm || '').trim(); if (!k) return;
+  DB.coEq = DB.coEq || {};
+  const old = Object.keys(DB.coEq).find(x => coSame(x, k));
+  if (old && old !== k) delete DB.coEq[old];
+  if (eqId) DB.coEq[k] = eqId; else delete DB.coEq[k];
+};
 const stats = id => {
   const op = eqOpenOf(id);
   const cut = eqCut(id);
@@ -952,6 +963,7 @@ function vCustOne(name) {
   const invs = (DB.invoices || []).filter(i => coSame(i.co, name));
   const invF = UI.coInvF || 'all';
   const invShow = invs.filter(i => invF === 'all' ? true : (invF === 'paid' ? i.st === 'paid' : i.st !== 'paid'));
+  const invDue = invs.filter(i => i.st !== 'paid').reduce((s2, i) => s2 + invTotal(i).gross, 0);
   return hdr(name, 'كشف حساب الشركة', '#/cust') + `<div class="wrap">
   ${secChips(['work', 'pay'])}
   <div class="card">
@@ -973,6 +985,8 @@ function vCustOne(name) {
     ${stFull.openAmt ? `<div class="kv" style="margin-top:6px"><span>منه رصيد افتتاحي مستحق (محسوب على الشركة — مش إيراد جديد)</span><b class="num">${money(stFull.openAmt)}</b></div>` : ''}
     ${stFull.preAmt ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي — مش محسوبة</span><b class="num">${money(stFull.preAmt)}</b></div>` : ''}
     ${stFull.infoAmt ? `<div class="kv"><span>متسجل للمعلومة فقط (مش داخل في الأرصدة)</span><b class="num">${money(stFull.infoAmt)}</b></div>` : ''}
+    ${invDue ? `<div class="kv"><span>فواتير لم تسدد (بعد ١٤٪ و٣٪)</span><b class="num warn">${money(invDue)}</b></div>
+    <div class="kv"><span>المستحق الكلي = الأعمال + الفواتير − المدفوع</span><b class="num warn">${money(st.billed + invDue - st.paid)}</b></div>` : ''}
     <div class="kv"><span>الرقم الضريبي</span><b class="num">${coTaxOf(name) ? esc(coTaxOf(name)) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoTax(${jsName})">تعديل</button></b></div>
     <div class="kv"><span>المعدة</span><b>${coEqOf(name) && eqById(coEqOf(name)) ? esc(eqById(coEqOf(name)).name) : '—'} <button class="btn ghost sm" style="width:auto;padding:3px 9px;margin-right:6px" onclick="editCoLink(${jsName})">تعديل</button></b></div>
     <div class="inline" style="margin-top:10px">
@@ -5119,15 +5133,20 @@ function invImportDo() {
 /* ---------- ربط الشركة بمعدة ---------- */
 function cosRows() {
   const out = [];
+  const eqNames = DB.equipment.map(e => nmNorm(e.name));
   const names = coNameAll();
   names.forEach(n => {
+    const nn = nmNorm(n);
+    if (eqNames.indexOf(nn) >= 0 || eqMatch(n)) return; /* اسم معدة مش شركة */
     const st = custMoves(n);
     const invs = (DB.invoices || []).filter(i => coSame(i.co, n));
+    const invDue = invs.filter(i => i.st !== 'paid').reduce((s, i) => s + invTotal(i).gross, 0);
     const eq = coEqOf(n);
     out.push({
       name: n, eq: eq, eqName: (eqById(eq) || {}).name || '',
-      billed: st.billed, paid: st.paid, rem: st.remaining,
-      nInv: invs.length, unpaid: invs.filter(i => i.st === 'unpaid').length
+      billed: st.billed, paid: st.paid, invDue: invDue,
+      due: st.billed + invDue, rem: st.billed + invDue - st.paid,
+      nInv: invs.length, unpaid: invs.filter(i => i.st !== 'paid').length
     });
   });
   return out.filter(o => o.billed || o.paid || o.eq || o.nInv).sort((a, b) => b.rem - a.rem);
@@ -5150,9 +5169,10 @@ function vCos() {
   </div>
   <div class="card tight">
     ${rows.map(o => `<div class="row" onclick="location.hash='#/cust/'+encodeURIComponent(${JSON.stringify(o.name)})">
-      <div class="g"><b>${esc(o.name)}</b><span>${esc(o.eqName || 'بدون ونش مرتبط')} · عليها ${money(o.billed)} · دفعت ${money(o.paid)}${o.unpaid ? ' · ' + o.unpaid + ' فاتورة لم تسدد' : ''}</span></div>
+      <div class="g"><b>${esc(o.name)}</b><span>${esc(o.eqName || 'بدون ونش مرتبط')} · عليها ${money(o.due)}${o.invDue ? ' (منها فواتير ' + money(o.invDue) + ')' : ''} · دفعت ${money(o.paid)}</span></div>
       <div class="a num ${o.rem > 0 ? 'warn' : 'pos'}">${money(o.rem)}</div>
-      <button class="btn ghost sm" style="width:auto;padding:4px 8px;margin-left:6px" onclick="event.stopPropagation();editLedger(null,${JSON.stringify(o.eq || '')},${JSON.stringify(o.name)})">+ أعمال</button>
+      <button class="btn ghost sm" style="width:auto;padding:4px 8px;margin-left:4px" onclick="event.stopPropagation();editCoLink(${JSON.stringify(o.name)})">الونش</button>
+      <button class="btn ghost sm" style="width:auto;padding:4px 8px" onclick="event.stopPropagation();editLedger(null,${JSON.stringify(o.eq || '')},${JSON.stringify(o.name)})">+ أعمال</button>
       <button class="btn ghost sm" style="width:auto;padding:4px 8px" onclick="event.stopPropagation();editPay(null,${JSON.stringify(o.name)})">+ دفعة</button>
     </div>`).join('') || '<div class="empty">مفيش شركات لسه — اضغط «+ شركة»</div>'}
   </div>
@@ -5175,7 +5195,7 @@ async function cosPdfAll() {
     <div class="sh-title">كشوف حساب الشركات</div>
     <div class="sh-meta"><div><span>عدد الشركات / Companies</span><b class="num">${rows.length}</b></div><div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div></div>
     <table class="sh-tbl"><thead><tr><th>الشركة</th><th>الونش / المعدة</th><th>عليها</th><th>دفعت</th><th>الفاضل</th></tr></thead>
-    <tbody>${rows.map(o => `<tr><td>${esc(o.name)}</td><td class="c">${esc(o.eqName || '—')}</td><td class="c num">${money(o.billed)}</td><td class="c num">${money(o.paid)}</td><td class="c num">${money(o.rem)}</td></tr>`).join('')}</tbody></table>
+    <tbody>${rows.map(o => `<tr><td>${esc(o.name)}</td><td class="c">${esc(o.eqName || '—')}</td><td class="c num">${money(o.due)}</td><td class="c num">${money(o.paid)}</td><td class="c num">${money(o.rem)}</td></tr>`).join('')}</tbody></table>
     ${shSign()}
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
   await previewPdf('كشوف حساب الشركات', body, 'كشوف حساب الشركات - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf');
@@ -5446,7 +5466,9 @@ function editLedger(id, eqId, coName) {
     const o = { id: id || uid('L'), eq: v[1], d: v[2], k: v[0], who: v[0] === 'work' ? (compOpenMatch(v[3]) || v[3]) : '', t: v[5], a: v[6], c: v[0] === 'expense' ? v[7] : '', drv: v[0] === 'driver' ? (v[4] || '') : '' };
     if (id) Object.assign(DB.ledger.find(x => x.id === id), o);
     else DB.ledger.push(o);
-    toast('تم الحفظ');
+    if (o.k === 'work' && o.who && eqMatch(o.who) && !coNameAll().some(n => coSame(n, o.who))) {
+      toast('تنبيه: «' + o.who + '» اسم معدة مش شركة — الشغل ده هيتحسب على المعدة نفسها');
+    } else toast('تم الحفظ');
   }, id ? () => { DB.ledger = DB.ledger.filter(x => x.id !== id); toast('اتحذفت'); } : null);
   lgTypeShow(r.k);
 }
