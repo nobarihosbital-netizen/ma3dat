@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 71;
+const BUILD = 72;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3816,7 +3816,10 @@ function drvRangeRows(id, f, t) {
   const otAmt = days.reduce((s, l) => s + (+l.ot || 0) * (+l.r || 0), 0);
   const adv = ls.filter(l => l.k === 'adv').reduce((s, l) => s + (+l.daily || 0), 0);
   const paid = ls.filter(l => l.k === 'pay' || l.k === 'ppay').reduce((s, l) => s + (+l.daily || 0), 0);
-  const exp = ls.filter(l => l.k === 'dexp');
+  const pp = personOfDriver(id);
+  const ledExp = pp ? DB.ledger.filter(r => r.k === 'expense' && r.by === pp.id && inR(r.d))
+    .map(r => ({ id: r.id, d: r.d || '', k: 'dexp', t: r.t || 'مصروف', expType: expType(r), daily: +r.a || 0, eq: r.eq || '' })) : [];
+  const exp = ls.filter(l => l.k === 'dexp').concat(ledExp);
   const expT = exp.reduce((s, l) => s + (+l.daily || 0), 0);
   const sal = dailyAmt + otAmt;
   const due = sal + expT;
