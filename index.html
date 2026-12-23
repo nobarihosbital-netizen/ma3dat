@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 118;
+const BUILD = 119;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3099,48 +3099,64 @@ function eqSheetInner(id) {
   const s = eqStatsSel(id);
   const by = secOn('exp') ? expByType(id) : [];
   const KINDOK = { work: 'work', driver: 'drv', expense: 'exp' };
-  const rows = ledgerOf(id).filter(r => secOn(KINDOK[r.k] || 'work') && (!s.co || (r.k === 'work' && (r.who || '') === s.co))).slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')));
+  const cut = eqCut(id);
+  const op = eqOpenOf(id);
+  const all = ledgerOf(id).filter(r => secOn(KINDOK[r.k] || 'work') && (!s.co || (r.k === 'work' && (r.who || '') === s.co)));
+  const period = all.filter(r => inMonth(r.d) && !isPre(r.d, cut)).slice().sort((a, b) => String(a.d || '9999-99-99').localeCompare(String(b.d || '9999-99-99')) || String(a.id).localeCompare(String(b.id)));
+  const pre = all.filter(r => isPre(r.d, cut)).slice().sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')));
+  const opNet = op ? ((+op.w || 0) - (+op.d || 0) - (+op.x || 0)) : 0;
+  let run = opNet;
+  period.forEach(r => { run += (r.k === 'expense' || r.k === 'driver') ? -(+r.a || 0) : (+r.a || 0); r._bal = run; });
+  const sumW = period.filter(r => r.k === 'work').reduce((a, r) => a + (+r.a || 0), 0);
+  const sumD = period.filter(r => r.k === 'driver').reduce((a, r) => a + (+r.a || 0), 0);
+  const sumX = period.filter(r => r.k === 'expense').reduce((a, r) => a + (+r.a || 0), 0);
+  const preSum = pre.reduce((a, r) => a + (+r.a || 0), 0);
   return `${shHead()}
     <div class="sh-title">كشف حساب معدة — ${esc(e.name)}</div>
     <div class="sh-meta">
       <div><span>المعدة / Equipment</span><b>${esc(e.name)}</b></div>
-      <div><span>عدد الحركات / Entries</span><b class="num">${rows.length}</b></div>
+      <div><span>الفترة / Period</span><b>${esc(UI.month ? mlbl(UI.month) : 'كل الشهور')}</b></div>
+      <div><span>عدد الحركات / Entries</span><b class="num">${period.length}</b></div>
       <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
     </div>
     <table class="sh-tbl">
       <thead><tr>
-        <th style="width:6%">#</th>
-        <th style="width:13%">التاريخ<br>Date</th>
+        <th style="width:5%">#</th>
+        <th style="width:12%">التاريخ<br>Date</th>
         <th style="width:12%">النوع<br>Type</th>
         <th>البيان / Description</th>
-        <th style="width:17%">المبلغ<br>Amount</th>
+        <th style="width:15%">المبلغ<br>Amount</th>
+        <th style="width:15%">الرصيد<br>Balance</th>
       </tr></thead>
       <tbody>
-        ${rows.map((r, i) => `<tr>
+        ${op ? `<tr><td class="c num">—</td><td class="c num">${dmy(op.until)}</td><td class="c">افتتاحي</td><td>رصيد افتتاحي (أعمال ${money(op.w)} · سواقين ${money(op.d)} · مصروفات ${money(op.x)})</td><td class="c num">${money(opNet)}</td><td class="c num"><b>${money(opNet)}</b></td></tr>` : ''}
+        ${period.map((r, i) => `<tr>
           <td class="c num">${i + 1}</td>
           <td class="c num">${dmy(r.d)}</td>
           <td class="c">${esc(r.k === 'expense' ? 'مصروف · ' + expType(r) : KIND_AR[r.k] || r.k)}</td>
           <td>${esc(r.k === 'work' ? (r.who || 'بدون عميل') : (r.t || ''))}${r.t && r.k === 'work' ? ' — ' + esc(r.t) : ''}</td>
-          <td class="c num">${money(r.a)}</td></tr>`).join('')}
-        ${rows.length ? '' : '<tr><td class="c" colspan="5">مفيش حركات على المعدة دي</td></tr>'}
+          <td class="c num">${money(r.a)}</td>
+          <td class="c num"><b>${money(r._bal)}</b></td></tr>`).join('')}
+        ${period.length ? '' : '<tr><td class="c" colspan="6">مفيش حركات في الفترة دي</td></tr>'}
       </tbody>
     </table>
+    ${pre.length ? `<div style="font-size:8.5pt;color:#b3261e;margin:4px 2px">حركات قبل الرصيد الافتتاحي (${pre.length}) — مش محسوبة في الإجماليات: ${pre.map(r => dmy(r.d) + ' · ' + money(r.a)).join(' · ')} = ${money(preSum)}</div>` : ''}
     <div class="sh-tot">
       <table>
-        <tr class="main"><td>إجمالي الأعمال / Total Work</td><td class="c num">${money(s.w)}</td></tr>
-        <tr><td>مرتبات السواقين — أيام مسجلة / Driver Days</td><td class="c num">${money(s.dl)}</td></tr>
-        <tr><td>سائق — حركات يدوية / Manual</td><td class="c num">${money(s.dm)}</td></tr>
+        <tr class="main"><td>إجمالي الأعمال المعروضة / Total Work shown</td><td class="c num">${money(sumW)}</td></tr>
+        <tr><td>مرتبات السواقين — أيام مسجلة / Driver Days</td><td class="c num">${money(sumD)}</td></tr>
         ${by.map(b => `<tr><td>مصروف · ${esc(b[0])} / Expense</td><td class="c num">${money(b[1])}</td></tr>`).join('')}
-        <tr><td>إجمالي المصروفات / Total Expenses</td><td class="c num">${money(s.x)}</td></tr>
-        <tr class="sub"><td>الصافي / Net</td><td class="c num">${money(s.net)}</td></tr>
-        ${pshare(s.net).map(x => `<tr><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
+        <tr><td>إجمالي المصروفات المعروضة / Total Expenses shown</td><td class="c num">${money(sumX)}</td></tr>
+        ${pre.length ? `<tr><td style="color:#b3261e">حركات قبل الرصيد الافتتاحي — مش محسوبة / Before opening (excluded)</td><td class="c num" style="color:#b3261e">${money(preSum)}</td></tr>` : ''}
+        <tr><td>صافي الفترة / Net for period</td><td class="c num">${money(sumW - sumD - sumX)}</td></tr>
+        <tr class="sub"><td>الرصيد الحالي = الأساس + صافي الفترة / Current balance</td><td class="c num"><b>${money(opNet + sumW - sumD - sumX)}</b></td></tr>
+        ${pshare(sumW - sumD - sumX).map(x => `<tr><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
         <tr><td style="font-size:8pt;color:#66757f">السلف والمدفوعات بتتخصم من حساب السواق بس — مش من تكلفة المعدة</td><td class="c num"></td></tr>
       </table>
     </div>
     ${shSign()}
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
-}
-async function eqPdf(id) {
+}async function eqPdf(id) {
   const e = eqById(id); if (!e) return;
   const nm = 'كشف حساب معدة - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf';
   await previewPdf('كشف حساب معدة — ' + e.name, eqSheetInner(id), nm);
