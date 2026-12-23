@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 147;
+const BUILD = 148;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4399,6 +4399,45 @@ function inRep(d) {
   return (!R.from || s >= R.from) && (!R.to || s <= R.to);
 }
 
+/* ---------- الوضع الحالي: اللي لينا واللي علينا ---------- */
+function currentStatus() {
+  const cos = (typeof cosRows === 'function') ? cosRows() : [];
+  const coNames = cos.map(c => nmNorm(c.name)).filter(Boolean);
+  const coDueRows = cos.filter(c => c.rem > 0.5);
+  const coDue = coDueRows.reduce((s2, c) => s2 + c.rem, 0);
+  const unpaidAll = (DB.invoices || []).filter(i => i.st !== 'paid');
+  const unpaidOutside = unpaidAll.filter(i => {
+    const nm = nmNorm(i.co);
+    return !coNames.some(n => nm.indexOf(n) >= 0 || n.indexOf(nm) >= 0);
+  });
+  const invDue = unpaidOutside.reduce((s2, i) => s2 + invTotal(i).gross, 0);
+  const debtsOpen = (DB.debts || []).filter(x => x.st === 'open');
+  const debts = debtsOpen.reduce((s2, x) => s2 + (+x.a || 0), 0);
+  let taxBal = 0;
+  try { const tr = taxRows(); taxBal = tr.length ? (+tr[tr.length - 1].rem || 0) : 0; } catch (e) { taxBal = 0; }
+  const taxDue = taxBal > 0.5 ? taxBal : 0;
+  const ours = coDue + invDue;
+  const onUs = debts + taxDue;
+  const net = ours - onUs;
+  const prof = profitCols().tot.net;
+  return { coDue: coDue, coDueRows: coDueRows, invDue: invDue, unpaidOutside: unpaidOutside, unpaidAll: unpaidAll,
+    debts: debts, debtsOpen: debtsOpen, taxDue: taxDue, taxBal: taxBal, ours: ours, onUs: onUs, net: net, profit: prof };
+}
+function curStatusHtml() {
+  const c = currentStatus();
+  return `<div class="card">
+    <div class="h"><span class="lbl">صافي الربح (إجمالي)</span><span class="val num ${c.profit < 0 ? 'neg' : 'pos'}">${money(c.profit)}</span></div>
+    <div style="font-size:11.5px;color:#5a6b80;margin:2px 4px 6px">إجمالي الأعمال − السواقين − المصروفات · <a href="#/profit" style="color:#1f4e79;font-weight:700">تقرير صافي الربح</a></div>
+    <div class="kv"><span>فلوس لينا بره</span><b class="num pos">${money(c.ours)}</b></div>
+    ${c.coDueRows.map(x => `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· متبقي ${esc(x.name)}</span><span class="num">${money(x.rem)}</span></div>`).join('')}
+    ${c.unpaidOutside.map(i => `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· فاتورة ${esc(i.co)} ${dmy(i.d)}</span><span class="num">${money(invTotal(i).gross)}</span></div>`).join('')}
+    <div class="kv" style="border-top:1px solid var(--line)"><span>فلوس علينا</span><b class="num ${c.onUs > 0 ? 'warn' : 'pos'}">${money(c.onUs)}</b></div>
+    ${c.debts ? `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· ديون مفتوحة (${c.debtsOpen.length})</span><span class="num">${money(c.debts)}</span></div>` : ''}
+    ${c.taxDue ? `<div style="display:flex;justify-content:space-between;font-size:11.5px;color:#5a6b80;padding:1px 14px"><span>· ضرائب مستحقة</span><span class="num">${money(c.taxDue)}</span></div>` : ''}
+    ${(!c.debts && !c.taxDue) ? '<div style="font-size:11.5px;color:#5a6b80;padding:1px 14px">مفيش مستحقات مسجلة علينا</div>' : ''}
+    <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">صافي الوضع الحالي = لينا − علينا</span><b class="num" style="font-size:15px">${money(c.net)}</b></div>
+  </div>`;
+}
 /* ---------- تقرير صافي الربح (إجمالي: افتتاحي + حركة الفترة) ---------- */
 function profitCols() {
   const d = repData();
@@ -4626,6 +4665,7 @@ function vRep() {
   const d = repData();
   const chip = (k, l) => `<button class="${(UI.repRange || 'month') === k ? 'on' : ''}" onclick="UI.repRange='${k}';render()">${l}</button>`;
   return hdr('تقرير', R.lbl, '#/more') + `<div class="wrap">
+  ${curStatusHtml()}
   <div class="tabs">${chip('month', 'الشهر ده')}${chip('prev', 'الشهر اللي فات')}${chip('year', 'السنة')}${chip('custom', 'من تاريخ لتاريخ')}</div>
   ${(UI.repRange === 'custom') ? `<div class="card">
     <div class="qbar2">
