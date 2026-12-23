@@ -169,10 +169,10 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 @media print{.qwrap{overflow:visible;background:#fff;padding:0}.qsheet{min-width:0}}
 .qsheet{background:#fff;color:#16211f;font-family:"Times New Roman",Times,serif;direction:ltr;text-align:left;max-width:210mm;margin:0 auto;padding:9mm;box-sizing:border-box;border-top:6px solid #0d3b3a}
 .qsheet .sh-head{display:flex;justify-content:space-between;align-items:center;gap:6mm;padding-bottom:4mm;border-bottom:2.5px solid #0d3b3a}
-.qsheet .sh-logo{width:70mm;max-height:24mm;object-fit:contain}
+.qsheet .sh-logo{width:58mm;max-height:20mm;object-fit:contain;flex:0 0 auto}
 .qsheet .sh-co{text-align:right;direction:rtl;line-height:1.5;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif}
-.qsheet .sh-co b{display:block;font-size:12.5pt;color:#0d3b3a;font-weight:700}
-.qsheet .sh-co span{display:block;font-size:9pt;color:#4a5c58;margin-top:.6mm}
+.qsheet .sh-co b{display:block;font-size:13pt;color:#0d3b3a;font-weight:800;line-height:1.3}
+.qsheet .sh-co span{display:block;font-size:9.5pt;color:#0d6b5f;font-weight:700;margin-top:.4mm}
 .qsheet .sh-co .sh-cn{display:block;margin-top:1.4mm;font-size:9pt;color:#0d3b3a;font-weight:700}
 .qsheet .sh-title{margin-top:4mm;background:#0d3b3a;color:#fff;font-weight:700;letter-spacing:.05em;font-size:10.5pt;padding:2.2mm 4mm;border-bottom:3px solid #b8873a}
 .qsheet .sh-meta{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d7e0dd;border-top:0;margin:0 0 0}
@@ -235,7 +235,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 24;
+const BUILD = 25;
 let DB = null, memOnly = false;
 
 function load() {
@@ -353,8 +353,8 @@ function monthSel() {
 }
 function inMonth(d) { return !UI.month || mkey(d) === UI.month; }
 
-const APP_NAME = 'ترست للمقاولات العمومية والتوريدات الهندس';
-const APP_SUB = 'توريد المعدات الثقيلة والأوناش';
+const APP_NAME = 'ترست للمقاولات العمومية والتوريدات الهندسية';
+const APP_SUB = 'وتوريد المعدات الثقيلة والأوناش';
 const CONTACT = [
   { t: 'محاسب / محمد سيد عبدالسلام', n: '01111408856', dash: true },
   { t: 'إدارة: الحاج عيد عبدالسلام محمد', n: '01010186101', dash: true },
@@ -1267,6 +1267,8 @@ function vQuotePrint(id) {
     <div class="sh-head">
       <img class="sh-logo" src="logo.png" alt="TRUST" onload="try{fitSheet()}catch(e){}" onerror="this.style.display='none'">
       <div class="sh-co">
+        <b>ترست للمقاولات العمومية والتوريدات الهندسية</b>
+        <span>وتوريد المعدات الثقيلة والأوناش</span>
         <span class="sh-cn">محاسب / محمد سيد عبدالسلام — 01111408856</span>
         <span class="sh-cn">إدارة: الحاج عيد عبدالسلام محمد — 01010186101</span>
       </div>
@@ -1360,6 +1362,8 @@ function quoteXlsx(q) {
   push([], false, 17);
   push([], false, 16);
   push([], false, 16);
+  push([{ v: 'ترست للمقاولات العمومية والتوريدات الهندسية', s: 11 }], true, 22);
+  push([{ v: 'وتوريد المعدات الثقيلة والأوناش', s: 12 }], true, 17);
   push([{ v: 'محاسب / محمد سيد عبدالسلام — 01111408856', s: 13 }], true, 16);
   push([{ v: 'إدارة: الحاج عيد عبدالسلام محمد — 01010186101', s: 13 }], true, 16);
   push([{ v: 'trust-contracting@outlook.com', s: 13 }], true, 16);
