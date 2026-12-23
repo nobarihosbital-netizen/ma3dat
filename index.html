@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 69;
+const BUILD = 70;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3833,7 +3833,7 @@ function drvRangeInner(id, f, t) {
       <div><span>لـ / To</span><b class="num">${dmy(t)}</b></div>
       <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
       <div><span>نظام السواق / System</span><b>${esc(drvModeTxt(d))}</b></div>
-      <div><span>الأيام / Days</span><b>يوم كامل ${st.d750} · وقتين ${st.dT} · بدون شغل ${st.d600}</b></div>
+      <div><span>الأيام / Days</span><b>يوم كامل ${st.d750.length} · وقتين ${st.dT.length} · بدون شغل ${st.d600.length}</b></div>
     </div>
     <table class="sh-tbl">
       <thead><tr>
@@ -3923,7 +3923,7 @@ async function drvRangeXlsx(id, f, t) {
     const s3 = {
       name: 'الإجماليات', title: 'إجماليات الفترة', sub: d.name + ' · ' + dmy(f) + ' — ' + dmy(t),
       cols: [{ h: 'البند', w: 30 }, { h: 'القيمة', w: 16, t: 'm' }],
-      rows: [['أيام يوم كامل', st.d750], ['أيام وقتين', st.dT], ['أيام بدون شغل', st.d600], ['الساعات', st.hrs], ['ساعات إضافي', st.otH], ['اليوميات', st.dailyAmt], ['الإضافي', st.otAmt], ['مرتب الفترة', st.sal], ['المصروفات', st.expT], ['إجمالي المستحق', st.due], ['السلف', st.adv], ['المدفوع', st.paid], ['المتبقي', st.rem]],
+      rows: [['أيام يوم كامل', st.d750.length], ['أيام وقتين', st.dT.length], ['أيام بدون شغل', st.d600.length], ['الساعات', st.hrs], ['ساعات إضافي', st.otH], ['اليوميات', st.dailyAmt], ['الإضافي', st.otAmt], ['مرتب الفترة', st.sal], ['المصروفات', st.expT], ['إجمالي المستحق', st.due], ['السلف', st.adv], ['المدفوع', st.paid], ['المتبقي', st.rem]],
       sums: [1]
     };
     previewBook('كشف حساب — ' + d.name, [s1, s2, s3], drvRangeName(d, f, t) + '.xlsx');
