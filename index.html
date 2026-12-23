@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 137;
+const BUILD = 138;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4714,10 +4714,13 @@ function vTax() {
   const open = DB.taxOpen || null;
   const openBal = open ? (+open.bal || 0) : 0;
   const last = rows[rows.length - 1] || { rem: 0, result: 0, paid: 0 };
-  const finalRem = (openBal > 0 ? openBal : 0) + liveRows.reduce((s, x) => s + x.rem, 0) + (openBal < 0 && !liveRows.length ? openBal : 0);
-  const openDue = liveRows.filter(x => Math.abs(x.rem) > 0.5);
-  const totDue = liveRows.reduce((s, x) => s + (x.rem > 0 ? x.rem : 0), 0);
-  const totCredit = liveRows.reduce((s, x) => s + (x.rem < 0 ? -x.rem : 0), 0);
+  /* الرصيد النهائي = آخر رصيد جاري في جدول الشهور، مش مجموع الشهور */
+  const finalRem = liveRows.length ? (+liveRows[liveRows.length - 1].rem || 0) : openBal;
+  /* الشهور اللي فيها حركة فعلية بس — الشهر المرحّل من غير حركة مش بيتحسب تاني */
+  const movedRows = liveRows.filter(x => Math.abs(+x.out || 0) + Math.abs(+x.inp || 0) + Math.abs(+x.due || 0) + Math.abs(+x.paid || 0) > 0.5);
+  const openDue = movedRows.filter(x => Math.abs(x.rem) > 0.5);
+  const totDue = movedRows.reduce((s, x) => s + (x.rem > 0 ? x.rem : 0), 0);
+  const totCredit = movedRows.reduce((s, x) => s + (x.rem < 0 ? -x.rem : 0), 0);
   return hdr('الضرائب', 'ق.م.م والمستحقات الشهرية', '#/more') + `<div class="wrap">
   <div class="card">
     <div class="h"><span class="lbl">الباقي عليك (آخر الشهور)</span><span class="val num ${finalRem > 0 ? 'warn' : 'pos'}">${money(finalRem)}</span></div>
