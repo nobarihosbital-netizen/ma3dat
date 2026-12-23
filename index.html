@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 43;
+const BUILD = 44;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -543,6 +543,18 @@ function vEq(id) {
       <div class="a num ${c.remaining > 0 ? 'warn' : 'pos'}">${money(c.remaining)}</div></a>`).join('')}
     <div class="kv" style="padding:10px 14px"><span>إجمالي المتبقي على الشركات</span><b class="num warn">${money(cs.reduce((a, c) => a + c.remaining, 0))}</b></div>
   </div>` : ''; })()}
+  ${(() => { const rows = eqDrvRows(id, UI.month || ''); const tot = rows.reduce((a, r) => a + r.total, 0);
+    return `<div class="sec">كشف سواقين${UI.month ? ' — ' + mlbl(UI.month) : ' — كل الشهور'} (${rows.length})</div>
+  <div class="card tight">
+    ${rows.length ? rows.map(r => `<div class="row">
+      <div class="g"><b>${esc(r.name)}</b><span>${r.days} ${pl(r.days, ['يوم', 'يومين', 'أيام', 'يوم'])} · ${money(r.hrs)} ساعة · إضافي ${money(r.otH)} س${r.otAmt ? ' = ' + money(r.otAmt) : ''} · يومية ${money(r.daily)}</span></div>
+      <div class="a num">${money(r.total)}</div></div>`).join('') : '<div class="empty">مفيش سواقين على المعدة في الفترة دي</div>'}
+    <div class="kv" style="padding:10px 14px"><span>إجمالي مرتبات المعدة في الفترة</span><b class="num">${money(tot)}</b></div>
+    <div class="inline" style="padding:10px 12px">
+      <button class="btn ghost sm" onclick="eqDrvPdf('${id}')">كشف السواقين PDF</button>
+      <button class="btn ghost sm" onclick="eqDrvXlsx('${id}')">إكسل</button>
+    </div>
+  </div>`; })()}
   ${(() => { const dl = dlOf(id); return dl.length ? `<div class="sec">أيام السواقين على المعدة (${dl.length})</div>
   <div class="card tight">
     ${dl.slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || ''))).map(l => {
@@ -3029,6 +3041,93 @@ function vQuick(id) {
   </div>
   <button class="btn" onclick="quickSaveAll('${id}')" style="margin-top:10px">حفظ الكل</button>
   <div style="height:8px"></div></div>` + nav('drv');
+}
+
+/* ---------- كشف سواقين المعدة في شهر ---------- */
+function eqDrvRows(id, m) {
+  const map = new Map();
+  DB.driverLines.filter(l => l.eq === id && (l.k === 'day' || l.k === 'add' || !l.k) && (!m || mkey(l.d) === m))
+    .forEach(l => {
+      const o = map.get(l.drv) || { drv: l.drv, name: (DB.drivers.find(x => x.id === l.drv) || {}).name || '', days: 0, hrs: 0, otH: 0, daily: 0, otAmt: 0, total: 0 };
+      const d = +l.daily || 0, ot = +l.ot || 0, r = +l.r || 0;
+      const h = hrsBetween(l.from, l.to);
+      o.days++; o.hrs += (h == null ? 8 : h); o.otH += ot; o.daily += d; o.otAmt += ot * r; o.total += d + ot * r;
+      map.set(l.drv, o);
+    });
+  return Array.from(map.values()).sort((a, b) => b.total - a.total);
+}
+function eqDrvInner(id, m) {
+  const e = eqById(id); if (!e) throw new Error('المعدة مش موجودة');
+  const rows = eqDrvRows(id, m);
+  const tot = rows.reduce((a, r) => { a.days += r.days; a.hrs += r.hrs; a.otH += r.otH; a.daily += r.daily; a.otAmt += r.otAmt; a.total += r.total; return a; }, { days: 0, hrs: 0, otH: 0, daily: 0, otAmt: 0, total: 0 });
+  return `${shHead()}
+    <div class="sh-title">كشف سواقين — ${esc(e.name)}${m ? ' · ' + mlbl(m) : ' · كل الشهور'}</div>
+    <div class="sh-meta">
+      <div><span>المعدة / Equipment</span><b>${esc(e.name)}</b></div>
+      <div><span>الفترة / Period</span><b>${esc(m ? mlbl(m) : 'كل الشهور')}</b></div>
+      <div><span>التاريخ / Issued</span><b class="num">${dmy(today())}</b></div>
+    </div>
+    <table class="sh-tbl">
+      <thead><tr>
+        <th style="width:6%">#</th>
+        <th>السائق / Driver</th>
+        <th style="width:9%">أيام<br>Days</th>
+        <th style="width:10%">ساعات<br>Hours</th>
+        <th style="width:10%">إضافي<br>OT h</th>
+        <th style="width:13%">اليومية<br>Daily</th>
+        <th style="width:13%">الإضافي<br>OT</th>
+        <th style="width:15%">الإجمالي<br>Total</th>
+      </tr></thead>
+      <tbody>
+        ${rows.map((r, i) => `<tr>
+          <td class="c num">${i + 1}</td>
+          <td>${esc(r.name)}</td>
+          <td class="c num">${r.days}</td>
+          <td class="c num">${money(r.hrs)}</td>
+          <td class="c num">${money(r.otH)}</td>
+          <td class="c num">${money(r.daily)}</td>
+          <td class="c num">${money(r.otAmt)}</td>
+          <td class="c num"><b>${money(r.total)}</b></td></tr>`).join('')}
+        ${rows.length ? '' : '<tr><td class="c" colspan="8">مفيش سواقين على المعدة في الفترة دي</td></tr>'}
+      </tbody>
+    </table>
+    <div class="sh-tot">
+      <table>
+        <tr class="main"><td>إجمالي مرتبات المعدة في الفترة / Total Driver Cost</td><td class="c num">${money(tot.total)}</td></tr>
+        <tr><td>منها يوميات / Daily part</td><td class="c num">${money(tot.daily)}</td></tr>
+        <tr><td>منها إضافي / OT part</td><td class="c num">${money(tot.otAmt)}</td></tr>
+        <tr class="sub"><td>عدد الأيام / Days</td><td class="c num">${tot.days}</td></tr>
+      </table>
+    </div>
+    <div style="font-size:8pt;color:#66757f;margin-top:6px">المرتب بيتحمل على المعدة كامل عن الأيام المسجلة — السلف والمدفوعات بتتخصم من حساب السواق بس.</div>
+    ${shSign()}
+    <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
+}
+async function eqDrvPdf(id) {
+  const e = eqById(id); if (!e) return;
+  const m = UI.month || '';
+  toast('بنجهّز الـ PDF…');
+  let blob = null;
+  try { blob = await pdfFromInner(eqDrvInner(id, m)); }
+  catch (err) { pdfFail(err); return; }
+  const nm = 'كشف سواقين - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + (m ? ' - ' + m : '') + '.pdf';
+  await sharePdfBlob(blob, nm, 'كشف سواقين المعدة');
+}
+async function eqDrvXlsx(id) {
+  const e = eqById(id); if (!e) return;
+  const m = UI.month || '';
+  try {
+    toast('بنجهّز الإكسل…');
+    const rows = eqDrvRows(id, m);
+    const sh = {
+      name: 'سواقين المعدة', title: 'كشف سواقين — ' + e.name, sub: m ? mlbl(m) : 'كل الشهور',
+      cols: [{ h: 'السائق / Driver', w: 22 }, { h: 'أيام', w: 10, t: 'n' }, { h: 'ساعات', w: 11, t: 'n' }, { h: 'ساعات إضافي', w: 12, t: 'n' }, { h: 'اليومية', w: 14, t: 'm' }, { h: 'الإضافي', w: 13, t: 'm' }, { h: 'الإجمالي', w: 15, t: 'm' }],
+      rows: rows.map(r => [r.name, r.days, r.hrs, r.otH, r.daily, r.otAmt, r.total]),
+      sums: [1, 2, 3, 4, 5, 6]
+    };
+    const nm = 'كشف سواقين - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + (m ? ' - ' + m : '') + '.xlsx';
+    await shareBookXlsx(bookXlsx([sh]), nm, 'كشف سواقين المعدة');
+  } catch (err) { failBox('تعذّر توليد الإكسل', err); }
 }
 
 /* ============ sheet / forms ============ */
