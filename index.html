@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 96;
+const BUILD = 97;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4237,7 +4237,17 @@ function repData() {
   led.forEach(r => { const k = mkey(r.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; if (r.k === 'work') months[k].w += (+r.a || 0); if (r.k === 'expense') months[k].x += (+r.a || 0); });
   dDay.forEach(l => { const k = mkey(l.d); if (!k) return; months[k] = months[k] || { m: k, w: 0, x: 0 }; months[k].dl = (months[k].dl || 0) + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0); });
   const monthList = Object.keys(months).sort().map(k => months[k]);
-  return { R, work, exp, expByT, expRows, drvSal, drvExp, drvAdv, drvPaid, paidCo, invs, invTot, eqs, perDrv, coList, net, monthList, dDay };
+  /* أرصدة افتتاحية كأساس — مش داخلة في حركة الفترة */
+  const openLs = (DB.eqOpen || []).filter(o => o.until && String(o.until) <= String(R.to || '9999-12-31'));
+  const openSum = {
+    n: openLs.length,
+    until: openLs.length ? openLs.map(o => String(o.until)).sort().pop() : '',
+    w: openLs.reduce((s, o) => s + (+o.w || 0), 0),
+    d: openLs.reduce((s, o) => s + (+o.d || 0), 0),
+    x: openLs.reduce((s, o) => s + (+o.x || 0), 0)
+  };
+  const moves = led.length + dls.length;
+  return { R, work, exp, expByT, expRows, drvSal, drvExp, drvAdv, drvPaid, paidCo, invs, invTot, eqs, perDrv, coList, net, monthList, dDay, openSum, moves };
 }
 function vRep() {
   const R = repRange();
@@ -4261,7 +4271,19 @@ function vRep() {
     </div>
     ${pshare(d.net).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
     <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
+    ${d.openSum.n ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>أرصدة افتتاحية (أساس — مش داخلة في حركة الفترة)</span><b class="num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</b></div>` : ''}
   </div>
+  ${!d.moves ? `<div class="card" style="border-color:#e8c98a;background:#fffdf6">
+    <div style="font-weight:800;color:#8a6d2f">مفيش حركات مسجلة في الفترة دي</div>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">
+      الأعمال والسواقين والمصروفات كلهم صفر لأن مفيش إدخالات في الفترة — مش مشكلة في الحساب.
+      ${d.paidCo ? 'المدفوعات اللي ظاهرة (' + money(d.paidCo) + ') هي تحصيلات اتسجلت في نفس الفترة.' : ''}
+      ${d.openSum.n ? 'الأرصدة الافتتاحية مسجلة كأساس (' + money(d.openSum.w - d.openSum.d - d.openSum.x) + ') ومش بتتحسب مع حركة الفترة.' : ''}
+    </div></div>` : ''}
+  ${d.openSum.n ? `<div class="card" style="background:#f7f9fc">
+    <div class="kv"><span>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} — أساس مش داخل في التقرير</span><b class="num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</b></div>
+    <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(d.openSum.w)} · سواقين ${money(d.openSum.d)} · مصروفات ${money(d.openSum.x)} — بتتضاف على حركات الفترة اللي بعد تاريخ الرصيد بس، عشان ما يحصلش ازدواج.</div>
+  </div>` : ''}
   <div class="sec">الأقسام اللي تدخل في التقرير</div>
   <div class="tabs" style="margin-bottom:8px">${REP_SECS.map(s => `<button class="${repOn(s[0]) ? 'on' : ''}" onclick="UI.repSec=UI.repSec||{};UI.repSec.${s[0]}=${repOn(s[0]) ? 0 : 1};render()">${s[1]}</button>`).join('')}</div>
   <div class="sec">المعدات</div>
@@ -4306,6 +4328,8 @@ function repInner() {
       <tr><td>مدفوعات الشركات / Collections</td><td class="c num">${money(d.paidCo)}</td></tr>
       <tr><td>فواتير / Invoices</td><td class="c num">${money(d.invTot)} (${d.invs.length})</td></tr>
       ${pshare(d.net).map(x => `<tr class="sub"><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td><td class="c num">${money(x.a)}</td></tr>`).join('')}
+      ${d.openSum && d.openSum.n ? `<tr><td>أرصدة افتتاحية حتى ${dmy(d.openSum.until)} (أساس — مش داخلة) / Opening (basis, excluded)</td><td class="c num">${money(d.openSum.w - d.openSum.d - d.openSum.x)}</td></tr>` : ''}
+      ${d.moves ? '' : '<tr><td>مفيش حركات مسجلة في الفترة / No entries in period</td><td class="c num"></td></tr>'}
     </table></div>
     ${shSign()}
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
@@ -4320,7 +4344,7 @@ function repXlsx() {
     const s1 = {
       name: 'ملخص', title: 'تقرير — ' + R.lbl, sub: dmy(R.from) + ' — ' + dmy(R.to),
       cols: [{ h: 'البند', w: 30 }, { h: 'القيمة', w: 16, t: 'm' }],
-      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot]].concat(pshare(d.net).map(x => ['نصيب ' + x.n + ' ' + x.p + '%', x.a])),
+      rows: [['الأعمال', d.work], ['مرتبات السواقين', d.drvSal], ['مصروفات دفعها السواقين', d.drvExp], ['مصروفات المعدات', d.exp], ['صافي الشركة', d.net], ['مدفوعات الشركات', d.paidCo], ['الفواتير', d.invTot]].concat(pshare(d.net).map(x => ['نصيب ' + x.n + ' ' + x.p + '%', x.a])).concat(d.openSum && d.openSum.n ? [['أرصدة افتتاحية (أساس — مش داخلة)', d.openSum.w - d.openSum.d - d.openSum.x]] : []),
       sums: [1]
     };
     const s2 = {
