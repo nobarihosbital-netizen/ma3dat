@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 135;
+const BUILD = 136;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4447,7 +4447,7 @@ function repData() {
       paid: ls.filter(l => l.k === 'pay' || l.k === 'ppay').reduce((s, l) => s + (+l.daily || 0), 0)
     };
   }).filter(o => o.days || o.sal || o.exp || o.adv || o.paid);
-  const drvLineEq = l => l.eq || ((DB.drivers.find(x => x.id === l.drv) || {}).eq || '');
+  function drvLineEq(l) { return l.eq || ((DB.drivers.find(x => x.id === l.drv) || {}).eq || ''); }
   const eqIds = DB.equipment.filter(e => e.mode === 'ledger').map(e => e.id);
   const unlDrv = dDay.filter(l => !drvLineEq(l) || eqIds.indexOf(drvLineEq(l)) < 0)
     .reduce((s2, l) => s2 + (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0), 0)
