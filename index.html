@@ -241,7 +241,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 26;
+const BUILD = 27;
 let DB = null, memOnly = false;
 
 function load() {
@@ -891,11 +891,7 @@ function vQuote(id) {
       ${((q.sig || d.sig).img) ? `<button class="btn ghost sm" onclick="qSigImgDel('${q.id}')">شيل الصورة</button>` : ''}
     </div>
   </div>
-  <button class="btn" onclick="saveQuotePreview('${q.id}')">حفظ العرض</button>
-  <div style="display:flex;gap:8px;margin-top:8px">
-    <button class="btn" style="flex:1" onclick="saveQuotePdf('${q.id}')">حفظ PDF</button>
-    <button class="btn ghost" style="flex:1" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
-  </div>
+  <button class="btn" onclick="shareQuote('${q.id}')">حفظ</button>
   <button class="btn ghost" style="margin-top:8px" onclick="location.hash='#/quote/${q.id}/print'">معاينة العرض</button>
   <button class="btn danger" style="margin-top:8px" onclick="delQuote('${q.id}')">حذف العرض</button>
   <div style="height:8px"></div></div>` + nav('quote');
