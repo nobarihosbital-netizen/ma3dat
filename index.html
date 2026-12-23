@@ -259,7 +259,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 50;
+const BUILD = 52;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -1680,15 +1680,9 @@ async function eidXls() {
   const L = eidLedger();
   const t = eidSums(L.rows.map(x => x.r)), per = eidPeriod();
   const nm = eidFileName('.xlsx');
-  const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  let file = null;
-  let bytes = null;
-  try { bytes = await eidXlsxBlob(L, t, per); } catch (e) { failBox('تعذّر توليد ملف الإكسل', e); return; }
-  try { file = new File([bytes || eidXlsx(L, t, per)], nm, { type: mime }); } catch (e) { file = null; }
-  try {
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'حساب عيد' }); return; }
-  } catch (e) { return; }
-  downloadQ(nm, new Blob([bytes || eidXlsx(L, t, per)], { type: mime }));
+  const cols = [{ h: 'التاريخ' }, { h: 'البيان' }, { h: 'طالع لـ ابو جبل' }, { h: 'الواصل لـ عيد' }, { h: 'الرصيد' }];
+  const rows = L.rows.map(x => [dmy(x.r.d), x.r.t || '', (+x.r.out || 0), (+x.r.in || 0), x.after]);
+  previewRows('حساب عيد — إكسل', cols, rows, nm, async () => await eidXlsxBlob(L, t, per));
 }
 
 /* ============ quotation sheet v2 (company-grade layout) ============ */
@@ -2150,11 +2144,7 @@ function eidPdfBlob(L, t, per) { return pdfFromInner(eidSheetInner(L, t, per)); 
 async function eidPdf() {
   const L = eidLedger();
   const t = eidSums(L.rows.map(x => x.r)), per = eidPeriod();
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { blob = await eidPdfBlob(L, t, per); }
-  catch (e) { pdfFail(e); return; }
-  await sharePdfBlob(blob, eidFileName('.pdf'), 'حساب عيد');
+  await previewPdf('حساب عيد عبدالسلام', eidSheetInner(L, t, per), eidFileName('.pdf'));
 }
 
 /* ============ نسخة إكسل كاملة: شيت لكل شاشة ============ */
@@ -2465,19 +2455,8 @@ function sysXlsxName() {
 }
 async function saveSysXlsx() {
   try {
-    toast('بنجهّز نسخة الإكسيل…');
-    const bytes = sysBookXlsx();
-    const nm = sysXlsxName();
-    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    try {
-      const file = new File([blob], nm, { type: blob.type });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'نسخة السيستم' });
-        return;
-      }
-    } catch (e) {}
-    downloadQ(nm, blob);
-  } catch (e) { failBox('تعذّر توليد نسخة الإكسيل', e); }
+    previewBook('نسخة السيستم', sysSheets(), sysXlsxName());
+  } catch (e) { failBox('تعذّر توليد نسخة الإكسل', e); }
 }
 
 /* ============ part8: دفعات الشركات · كشف حساب · مصروفات المعدات ============ */
@@ -2671,11 +2650,8 @@ function custFileName(name, ext) {
   return 'كشف حساب - ' + String(name || '').replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + ext;
 }
 async function custPdf(name) {
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { const st = custMovesSel(name); st.remaining = st.billed - st.paid; blob = await pdfFromInner(custSheetInner(name, st)); }
-  catch (e) { pdfFail(e); return; }
-  await sharePdfBlob(blob, custFileName(name, '.pdf'), 'كشف حساب ' + name);
+  const st = custMovesSel(name); st.remaining = st.billed - st.paid;
+  await previewPdf('كشف حساب — ' + name, custSheetInner(name, st), custFileName(name, '.pdf'));
 }
 
 /* ---------- PDF: كشف حساب معدة ---------- */
@@ -2727,11 +2703,8 @@ function eqSheetInner(id) {
 }
 async function eqPdf(id) {
   const e = eqById(id); if (!e) return;
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { blob = await pdfFromInner(eqSheetInner(id)); }
-  catch (err) { pdfFail(err); return; }
-  await sharePdfBlob(blob, 'كشف حساب معدة - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf', 'كشف حساب معدة');
+  const nm = 'كشف حساب معدة - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf';
+  await previewPdf('كشف حساب معدة — ' + e.name, eqSheetInner(id), nm);
 }
 
 /* ---------- إكسل: كتاب من شيت واحد أو أكتر ---------- */
@@ -2796,7 +2769,7 @@ async function custXlsx(name) {
       rows: st.moves.map(x => [x.d, x.t || '', x.k === 'work' ? 'أعمال' : 'مدفوع', x.k === 'pay' ? payLbl(x.m) : '', x.k === 'work' ? x.a : 0, x.k === 'pay' ? x.a : 0, x.after]),
       sums: [4, 5]
     };
-    await shareBookXlsx(bookXlsx([sh]), custFileName(name, '.xlsx'), 'كشف حساب ' + name);
+    previewBook('كشف حساب — ' + name, [sh], custFileName(name, '.xlsx'));
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 async function eqXlsx(id) {
@@ -2818,7 +2791,7 @@ async function eqXlsx(id) {
       rows: [['الأعمال', s.w], ['السائق', s.d]].concat(by.map(b => ['مصروف · ' + b[0], b[1]])).concat([['إجمالي المصروفات', s.x], ['الصافي', s.net], ['نصيب الشريك ' + (e.share || 50) + '%', s.net * (e.share || 50) / 100]]),
       sums: [1]
     };
-    await shareBookXlsx(bookXlsx([sh1, sh2]), 'كشف حساب معدة - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx', 'كشف حساب معدة');
+    previewBook('كشف حساب معدة — ' + e.name, [sh1, sh2], 'كشف حساب معدة - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
   } catch (err) { failBox('تعذّر توليد الإكسل', err); }
 }
 
@@ -2928,11 +2901,8 @@ function drvSheetInner(id) {
 }
 async function drvPdf(id) {
   const d = DB.drivers.find(x => x.id === id); if (!d) return;
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { blob = await pdfFromInner(drvSheetInner(id)); }
-  catch (e) { pdfFail(e); return; }
-  await sharePdfBlob(blob, 'كل أيام - ' + String(d.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf', 'كل أيام ' + d.name);
+  const nm = 'كل أيام - ' + String(d.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf';
+  await previewPdf('كل أيام — ' + d.name, drvSheetInner(id), nm);
 }
 async function drvXlsx(id) {
   const d = DB.drivers.find(x => x.id === id); if (!d) return;
@@ -2946,7 +2916,7 @@ async function drvXlsx(id) {
       rows: st.ls.map(l => [l.d || '', KIND[l.k] || l.k, l.from || '', l.to || '', l.eq ? eqName(l.eq) : (l.t || ''), ((l.k === 'pay' || l.k === 'adv' || l.k === 'mdrv') ? 0 : (+l.ot || 0)), (+l.r || 0), (+l.daily || 0), ((l.k === 'pay' || l.k === 'adv') ? -(+l.daily || 0) : (+l.daily || 0) + (+l.ot || 0) * (+l.r || 0))]),
       sums: [8]
     };
-    await shareBookXlsx(bookXlsx([sh]), 'كل أيام - ' + String(d.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx', 'كل أيام ' + d.name);
+    previewBook('كل أيام — ' + d.name, [sh], 'كل أيام - ' + String(d.name).replace(/[\\/:*?"<>|]/g, ' ') + ' - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 
@@ -3168,12 +3138,8 @@ function eqDrvInner(id, m) {
 async function eqDrvPdf(id) {
   const e = eqById(id); if (!e) return;
   const m = UI.month || '';
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { blob = await pdfFromInner(eqDrvInner(id, m)); }
-  catch (err) { pdfFail(err); return; }
   const nm = 'كشف سواقين - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + (m ? ' - ' + m : '') + '.pdf';
-  await sharePdfBlob(blob, nm, 'كشف سواقين المعدة');
+  await previewPdf('كشف سواقين — ' + e.name, eqDrvInner(id, m), nm);
 }
 async function eqDrvXlsx(id) {
   const e = eqById(id); if (!e) return;
@@ -3188,7 +3154,7 @@ async function eqDrvXlsx(id) {
       sums: [1, 2, 3, 4, 5, 6]
     };
     const nm = 'كشف سواقين - ' + String(e.name).replace(/[\\/:*?"<>|]/g, ' ') + (m ? ' - ' + m : '') + '.xlsx';
-    await shareBookXlsx(bookXlsx([sh]), nm, 'كشف سواقين المعدة');
+    previewBook('كشف سواقين — ' + e.name, [sh], nm);
   } catch (err) { failBox('تعذّر توليد الإكسل', err); }
 }
 
@@ -3429,10 +3395,7 @@ function expTabInner() {
     <div class="sh-foot">محمد سيد عبدالسلام — محاسب — 01111408856 · trust-contracting@outlook.com</div>`;
 }
 async function expTabPdf() {
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { blob = await pdfFromInner(expTabInner()); } catch (e) { pdfFail(e); return; }
-  await sharePdfBlob(blob, 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf', 'كشف المصروفات');
+  await previewPdf('كشف المصروفات', expTabInner(), 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.pdf');
 }
 async function expTabXlsx() {
   try {
@@ -3444,7 +3407,7 @@ async function expTabXlsx() {
       rows: rows.map(r => [r.d, r.t || '', expType(r), (personById(r.by) || {}).name || '', r.eq && eqById(r.eq) ? eqById(r.eq).name : '', (+r.a || 0)]),
       sums: [5]
     };
-    await shareBookXlsx(bookXlsx([sh]), 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx', 'كشف المصروفات');
+    previewBook('كشف المصروفات', [sh], 'كشف المصروفات - ' + String(dmy(today())).replace(/\//g, '-') + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
 }
 function personSheetInner(pid) {
@@ -3473,10 +3436,8 @@ function personSheetInner(pid) {
 }
 async function personPdf(pid) {
   const p = personById(pid); if (!p) return;
-  toast('بنجهّز الـ PDF…');
-  let blob = null;
-  try { blob = await pdfFromInner(personSheetInner(pid)); } catch (e) { pdfFail(e); return; }
-  await sharePdfBlob(blob, 'كشف حساب - ' + String(p.name).replace(/[\\/:*?"<>|]/g, ' ') + (UI.expM ? ' - ' + UI.expM : '') + '.pdf', 'كشف حساب ' + p.name);
+  const nm = 'كشف حساب - ' + String(p.name).replace(/[\\/:*?"<>|]/g, ' ') + (UI.expM ? ' - ' + UI.expM : '') + '.pdf';
+  await previewPdf('كشف حساب — ' + p.name, personSheetInner(pid), nm);
 }
 async function personXlsx(pid) {
   const p = personById(pid); if (!p) return;
@@ -3495,8 +3456,59 @@ async function personXlsx(pid) {
       rows: [[st.p.drv ? 'مرتب السواق (أيام الشهر)' : 'مرتب ثابت', st.salary], ['مصروفات دفعها', st.expTotal], ['المستحق', st.due], ['المدفوع له', st.paid], ['المتبقي', st.rem]],
       sums: []
     };
-    await shareBookXlsx(bookXlsx([sh1, sh2]), 'كشف حساب - ' + String(p.name).replace(/[\\/:*?"<>|]/g, ' ') + (UI.expM ? ' - ' + UI.expM : '') + '.xlsx', 'كشف حساب ' + p.name);
+    previewBook('كشف حساب — ' + p.name, [sh1, sh2], 'كشف حساب - ' + String(p.name).replace(/[\\/:*?"<>|]/g, ' ') + (UI.expM ? ' - ' + UI.expM : '') + '.xlsx');
   } catch (e) { failBox('تعذّر توليد الإكسل', e); }
+}
+
+/* ---------- معاينة موحدة قبل المشاركة/الحفظ ---------- */
+function pvBox(title, bodyHtml, shareFn, saveFn) {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in" style="max-height:92vh;overflow:auto">
+    <h3>${esc(title)}</h3>
+    <div style="font-size:11.5px;color:var(--mut);margin:-2px 0 10px">دي معاينة قبل الحفظ — تقدر ترجع من غير ما تحفظ</div>
+    ${bodyHtml}
+    <div class="inline" style="margin-top:12px">
+      <button class="btn" onclick="__pvShare()">مشاركة</button>
+      <button class="btn ghost" onclick="__pvSave()">حفظ</button>
+    </div>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">رجوع</button>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
+  document.body.appendChild(el);
+  window.__pvShare = async () => { try { await shareFn(); } catch (e) { failBox('تعذّر المشاركة', e); } };
+  window.__pvSave = async () => { try { await saveFn(); } catch (e) { failBox('تعذّر الحفظ', e); } };
+}
+async function previewPdf(title, inner, nm) {
+  toast('بنجهّز المعاينة…');
+  let img = '';
+  try { const r = await renderSheetJpeg(inner, { sc: 1.2 }); img = URL.createObjectURL(new Blob([r.jpg], { type: 'image/jpeg' })); } catch (e) { }
+  const body = img
+    ? `<img src="${img}" style="width:100%;display:block;border:1px solid var(--line);border-radius:10px">`
+    : `<div class="card">مش قادر أعرض الصورة، بس تقدر تشارك أو تحفظ.</div>`;
+  pvBox(title, body,
+    async () => { const b = await pdfFromInner(inner); await sharePdfBlob(b, nm, title); },
+    async () => { const b = await pdfFromInner(inner); downloadQ(nm, b); });
+}
+function previewBook(title, sheets, nm) {
+  const sh = sheets[0] || { cols: [], rows: [] };
+  const head = (sh.cols || []).map(c => `<th>${esc(c.h)}</th>`).join('');
+  const body = (sh.rows || []).slice(0, 60).map(r => `<tr>${r.map(v => `<td>${esc(v && typeof v === 'object' ? v.v : v)}</td>`).join('')}</tr>`).join('');
+  const html = `<div class="scroll"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${(sh.cols || []).length || 1}">فاضي</td></tr>`}</tbody></table></div>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الملف فيه ${sheets.length} شيت${sheets.length > 1 ? 'ات' : ''}: ${sheets.map(x => esc(x.name)).join(' · ')}</div>`;
+  pvBox(title, html,
+    async () => { await shareBookXlsx(bookXlsx(sheets), nm, title); },
+    async () => { downloadQ(nm, new Blob([bookXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
+}
+
+function previewRows(title, cols, rows, nm, build) {
+  const head = cols.map(c => `<th>${esc(c.h || c)}</th>`).join('');
+  const body = rows.slice(0, 60).map(r => `<tr>${r.map(v => `<td>${esc(v == null ? '' : v)}</td>`).join('')}</tr>`).join('');
+  pvBox(title, `<div class="scroll"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body || '<tr><td>فاضي</td></tr>'}</tbody></table></div>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">أول ${Math.min(rows.length, 60)} سطر من ${rows.length}</div>`,
+    async () => { const b = await build(); await shareBookXlsx(b, nm, title); },
+    async () => { const b = await build(); downloadQ(nm, new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
 }
 
 /* ============ sheet / forms ============ */
