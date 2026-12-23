@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d3b3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="المعدات">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>معدات وأوناش</title>
+<style>
+:root{
+  --bg:#eef1f4; --card:#fff; --ink:#12202b; --mut:#66757f; --line:#dfe5ea;
+  --acc:#0d6b5f; --acc2:#0d3b3a; --warn:#a2540f; --neg:#b3261e; --pos:#0d6b5f;
+  --chip:#f1f4f6; --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:"SF Arabic","Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif;
+  font-size:15px;line-height:1.5;
+  padding-bottom:76px;
+}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";direction:ltr;unicode-bidi:isolate}
+h1,h2,h3{margin:0;font-weight:700}
+a{color:inherit;text-decoration:none}
+.top{
+  position:sticky;top:0;z-index:20;background:var(--acc2);color:#fff;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+  display:flex;align-items:center;gap:10px;
+}
+.top .t{font-size:17px;font-weight:700;flex:1}
+.top .sub{font-size:12px;opacity:.75;font-weight:400;display:block;margin-top:2px}
+.iconbtn{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:8px 11px;font-size:15px;font-family:inherit}
+.wrap{padding:12px;max-width:900px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px}
+.card.tight{padding:0;overflow:hidden}
+.h{display:flex;align-items:baseline;gap:8px;margin:0 0 8px}
+.h .lbl{font-size:13px;color:var(--mut);flex:1}
+.h .val{font-size:20px;font-weight:700}
+.grid{display:grid;gap:8px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:1fr 1fr 1fr}
+.stat{background:#f7f9fa;border:1px solid var(--line);border-radius:11px;padding:8px 10px}
+.stat .k{font-size:11.5px;color:var(--mut);display:block}
+.stat .v{font-size:16px;font-weight:700;display:block;margin-top:1px}
+.stat.big{background:#fff}
+.stat.big .v{font-size:21px}
+.pos{color:var(--pos)} .neg{color:var(--neg)} .warn{color:var(--warn)}
+.tile{display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.tile:last-child{border-bottom:0}
+.tile .nm{flex:1;min-width:0}
+.tile .nm b{display:block;font-size:15px}
+.tile .nm span{font-size:12px;color:var(--mut)}
+.tile .amt{text-align:left;font-weight:700;font-size:15px}
+.tile .amt small{display:block;font-weight:400;font-size:11.5px;color:var(--mut)}
+.sec{font-size:12.5px;color:var(--mut);margin:14px 4px 6px;font-weight:600;letter-spacing:.2px}
+.row{display:flex;gap:8px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:0}
+.row .g{flex:1;min-width:0}
+.row .g b{display:block;font-weight:600}
+.row .g span{font-size:12px;color:var(--mut);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .a{font-weight:700;white-space:nowrap;direction:ltr}
+.chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;background:var(--chip);color:var(--mut);white-space:nowrap}
+.chip.ok{background:#e3f1ee;color:#0a5a4f}
+.chip.no{background:#fbe9e7;color:#a3231b}
+.chip.tax{background:#eef0fb;color:#3b3f8f}
+.tabs{display:flex;gap:6px;background:#e4e9ed;padding:4px;border-radius:12px;margin-bottom:10px}
+.tabs button{flex:1;border:0;background:transparent;padding:8px;border-radius:9px;font-family:inherit;font-size:13.5px;font-weight:600;color:var(--mut)}
+.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-size:11.5px;color:var(--mut);font-weight:600;text-align:right;padding:7px 8px;background:#f7f9fa;border-bottom:1px solid var(--line);position:sticky;top:0}
+.tbl td{padding:8px;border-bottom:1px solid #eef1f4;vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl tfoot td{font-weight:700;background:#f7f9fa;border-top:1px solid var(--line)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+nav{
+  position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
+  display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30
+}
+nav a{flex:1;text-align:center;font-size:10.5px;color:var(--mut);padding:3px 0;font-weight:600}
+nav a .ic{display:block;font-size:18px;line-height:1.2;margin-bottom:1px}
+nav a.on{color:var(--acc)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:var(--acc);color:#fff;border:0;border-radius:11px;padding:11px 14px;
+  font-family:inherit;font-size:14px;font-weight:600;width:100%
+}
+.btn.ghost{background:#fff;color:var(--acc);border:1px solid var(--acc)}
+.btn.sm{padding:7px 10px;font-size:12.5px;width:auto;border-radius:9px}
+.btn.danger{background:#fff;color:var(--neg);border:1px solid #e8c4c1}
+.fab{position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));left:14px;background:var(--acc);color:#fff;border:0;width:52px;height:52px;border-radius:50%;font-size:26px;line-height:1;box-shadow:0 4px 14px rgba(13,107,95,.4);z-index:25}
+.sheet{position:fixed;inset:0;background:rgba(10,25,30,.45);z-index:50;display:flex;align-items:flex-end}
+.sheet .in{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sheet h3{font-size:16px;margin-bottom:10px}
+label{display:block;font-size:12.5px;color:var(--mut);margin:9px 0 3px;font-weight:600}
+input,select,textarea{
+  width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font-family:inherit;
+  font-size:15px;background:#fbfcfd;color:var(--ink)
+}
+input[type=date]{direction:ltr;text-align:right}
+textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
+.inline{display:flex;gap:8px}
+.inline>*{flex:1}
+.toast{position:fixed;bottom:88px;right:50%;transform:translateX(50%);background:#12202b;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:60;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+.warnbar{background:#fff4e5;border:1px solid #f0d3a8;color:#7a4a09;border-radius:11px;padding:9px 11px;font-size:12.5px;margin-bottom:10px}
+.empty{text-align:center;color:var(--mut);font-size:13px;padding:26px 10px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13.5px;border-bottom:1px dashed #e8edf0}
+.kv:last-child{border-bottom:0}
+.kv b{font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:4px;background:#e7ecef;overflow:hidden;margin-top:6px;display:flex}
+.bar i{display:block;height:100%}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input type="file" id="impfile" accept=".json,.txt,application/json,text/plain" style="display:none" onchange="onFile(this)">
+<div class="toast" id="toast"></div>
+<script>
+/* ============ utils ============ */
+const SEED = {"v":1,"meta":{"name":"معدات وأوناش","cur":"ج.م","built":"2026-12-23"},"equipment":[],"ledger":[],"drivers":[],"driverLines":[],"invoices":[],"vatBuy":[],"rentals":[],"debts":[],"collections":[]};
+const KEY = 'ma3dat.v1';
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const money = n => (n == null || isNaN(n)) ? '0' : nf.format(Math.round(n * 100) / 100);
+const n2 = v => { const x = parseFloat(String(v).replace(/[^\d.\-]/g, '')); return isNaN(x) ? 0 : x; };
+const today = () => new Date().toISOString().slice(0, 10);
+const dmy = iso => { if (!iso) return 'بدون تاريخ'; const p = iso.split('-'); return p.length === 3 ? `${+p[2]}/${+p[1]}/${p[0]}` : iso; };
+const mkey = iso => (iso || '').slice(0, 7);
+const mlbl = k => { if (!k) return 'بدون شهر'; const p = k.split('-'); return `${MONTHS[+p[1] - 1]} ${p[0]}`; };
+const uid = p => p + Math.random().toString(36).slice(2, 8);
+const shortCo = c => {
+  if (!c) return 'بدون اسم';
+  if (c.indexOf('يورونوكس') >= 0) return 'يورونوكس';
+  if (c.indexOf('الزراعى') >= 0 || c.indexOf('بيتى') >= 0) return 'بيتي';
+  return c.length > 24 ? c.slice(0, 24) + '…' : c;
+};
+const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
+let DB = null, memOnly = false;
+
+function load() {
+  try {
+    const r = localStorage.getItem(KEY);
+    if (r) { const d = JSON.parse(r); if (d && d.v === 1) return d; }
+  } catch (e) { memOnly = true; }
+  const d = clone(SEED);
+  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { memOnly = true; }
+  return d;
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); }
+  catch (e) { memOnly = true; toast('مش قادر يحفظ على الجهاز'); }
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+/* ============ data ============ */
+const eqById = id => DB.equipment.find(e => e.id === id);
+const ledgerOf = id => DB.ledger.filter(r => r.eq === id);
+const stats = id => {
+  const rows = ledgerOf(id);
+  const w = rows.filter(r => r.k === 'work').reduce((s, r) => s + r.a, 0);
+  const d = rows.filter(r => r.k === 'driver').reduce((s, r) => s + r.a, 0);
+  const x = rows.filter(r => r.k === 'expense').reduce((s, r) => s + r.a, 0);
+  return { w, d, x, net: w - d - x };
+};
+const eqTotal = () => {
+  const ids = DB.equipment.filter(e => e.mode === 'ledger').map(e => e.id);
+  return ids.reduce((a, id) => { const s = stats(id); a.w += s.w; a.d += s.d; a.x += s.x; a.net += s.net; return a; }, { w: 0, d: 0, x: 0, net: 0 });
+};
+const invTotal = inv => {
+  const vat = inv.taxed ? inv.amt * 0.14 : 0;
+  const wh = inv.taxed ? inv.amt * 0.03 : 0;
+  const costs = (inv.costs || []).reduce((s, c) => s + c.a, 0);
+  return { vat, wh, gross: inv.amt + vat - wh, costs, net: inv.amt - costs };
+};
+const invSum = (taxed, filter) => DB.invoices.filter(i => !!i.taxed === !!taxed && (!filter || filter(i)))
+  .reduce((a, i) => { const t = invTotal(i); a.amt += i.amt; a.gross += t.gross; a.costs += t.costs; a.net += t.net; a.n++; return a; }, { amt: 0, gross: 0, costs: 0, net: 0, n: 0 });
+const vatMonths = () => {
+  const keys = new Set(DB.invoices.filter(i => i.taxed).map(i => mkey(i.d)));
+  DB.vatBuy.forEach(v => keys.add(v.m));
+  return Array.from(keys).filter(Boolean).sort().map(m => {
+    const sale = DB.invoices.filter(i => i.taxed && mkey(i.d) === m).reduce((s, i) => s + i.amt * 0.14, 0);
+    const buy = (DB.vatBuy.find(v => v.m === m) || {}).buy || 0;
+    return { m, sale, buy };
+  }).reduce((acc, r) => { r.bal = (acc.length ? acc[acc.length - 1].bal : 0) + r.sale - r.buy; acc.push(r); return acc; }, []);
+};
+const drvDue = id => DB.driverLines.filter(l => l.drv === id)
+  .reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
+const drvPaid = id => DB.driverLines.filter(l => l.drv === id && l.k === 'pay').reduce((s, l) => s + l.daily, 0);
+const rentCalc = r => {
+  const billed = r.days.reduce((s, d) => s + d.q.reduce((t, q, i) => t + q * (r.units[i] ? r.units[i].rate : 0), 0), 0);
+  const extras = (r.extras || []).reduce((s, e) => s + e.a, 0);
+  const paid = (r.pays || []).reduce((s, p) => s + p.a, 0);
+  return { billed, extras, paid, rem: billed + extras - paid };
+};
+const custRows = () => {
+  const map = new Map();
+  DB.ledger.filter(r => r.k === 'work').forEach(r => {
+    const k = r.who || 'غير محدد';
+    const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 };
+    o.billed += r.a; o.n++; map.set(k, o);
+  });
+  DB.collections.forEach(c => { const o = map.get(c.cust) || { name: c.cust, billed: 0, collected: 0, n: 0 }; o.collected += c.a; map.set(c.cust, o); });
+  return Array.from(map.values()).sort((a, b) => (b.billed - b.collected) - (a.billed - a.collected));
+};
+const monthsList = () => {
+  const s = new Set();
+  DB.ledger.forEach(r => { if (r.d) s.add(mkey(r.d)); });
+  DB.invoices.forEach(i => { if (i.d) s.add(mkey(i.d)); });
+  DB.driverLines.forEach(l => { if (l.d) s.add(mkey(l.d)); });
+  DB.rentals.forEach(r => r.days.forEach(d => s.add(mkey(d.d))));
+  return Array.from(s).filter(Boolean).sort().reverse();
+};
+
+/* ============ shell ============ */
+let UI = { month: '', tab: 'taxed', eqFilter: 'all' };
+
+function nav(active) {
+  const items = [
+    ['#/', '⌂', 'الرئيسية', 'home'],
+    ['#/eq', '▤', 'المعدات', 'eq'],
+    ['#/inv', '▦', 'الفواتير', 'inv'],
+    ['#/drv', '◍', 'السواقين', 'drv'],
+    ['#/more', '⋯', 'المزيد', 'more']
+  ];
+  return `<nav>${items.map(it => `<a href="${it[0]}" class="${active === it[3] ? 'on' : ''}"><span class="ic">${it[1]}</span>${it[2]}</a>`).join('')}</nav>`;
+}
+function hdr(title, sub, back) {
+  return `<div class="top">
+    ${back ? `<button class="iconbtn" onclick="location.hash='${back}'">‹</button>` : ''}
+    <div class="t">${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</div>
+    <button class="iconbtn" onclick="location.hash='#/set'">⚙</button>
+  </div>`;
+}
+function monthSel() {
+  const ms = monthsList();
+  return `<select onchange="UI.month=this.value;render()" style="margin-bottom:10px">
+    <option value="">كل الشهور</option>
+    ${ms.map(m => `<option value="${m}" ${UI.month === m ? 'selected' : ''}>${mlbl(m)}</option>`).join('')}
+  </select>`;
+}
+function inMonth(d) { return !UI.month || mkey(d) === UI.month; }
+
+/* ============ views ============ */
+function vWelcome() {
+  return hdr('معدات وأوناش', 'محمد السيد') + `<div class="wrap">
+  <div class="card">
+    <div style="font-size:16px;font-weight:700;margin-bottom:6px">التطبيق جاهز، وناقص بس بياناتك</div>
+    <div style="font-size:13.5px;color:var(--mut);line-height:1.7">
+      بيانات الشيت (المعدات، الحركات، الفواتير، السواقين، الإيجار) مش محطوطة على اللينك العام.
+      استوردها مرة واحدة من الملف اللي وصلك، وبعد كده بتتحفظ على تليفونك لوحدك.
+    </div>
+  </div>
+  <button class="btn" onclick="pickFile()">استيراد من ملف</button>
+  <button class="btn ghost" onclick="importSheet()" style="margin-top:8px">استيراد بلصق نص</button>
+  <div class="sec">أو</div>
+  <button class="btn ghost" onclick="startFresh()">ابدأ من جديد من غير بيانات قديمة</button>
+  <div style="font-size:11.5px;color:var(--mut);margin-top:14px;text-align:center">
+    لو نسخت البيانات من تليفون تاني، استخدم «نسخ النص» هناك والصقه هنا.
+  </div>
+  </div>` + nav('home');
+}
+
+function vHome() {
+  if (isEmpty()) return vWelcome();
+  const t = eqTotal();
+  const unpaid = DB.invoices.filter(i => i.st === 'unpaid');
+  const unpaidSum = unpaid.reduce((s, i) => s + invTotal(i).gross, 0);
+  const drvRem = DB.drivers.reduce((s, d) => s + Math.max(0, drvDue(d.id) - drvPaid(d.id)), 0);
+  const rentRem = DB.rentals.reduce((s, r) => s + Math.max(0, rentCalc(r).rem), 0);
+  const debtOpen = DB.debts.filter(d => d.st === 'open').reduce((s, d) => s + d.a, 0);
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
+  return hdr('معدات وأوناش', 'محمد السيد') + `<div class="wrap">
+  ${memOnly ? '<div class="warnbar">وضع مؤقت: التطبيق مش قادر يحفظ على الجهاز هنا. التعديلات هتضيع لما تقفل الصفحة. افتحه من لينك (مش ملف) عشان الحفظ يشتغل.</div>' : ''}
+  <div class="card">
+    <div class="h"><span class="lbl">صافي المعدات</span><span class="val num ${t.net < 0 ? 'neg' : ''}">${money(t.net)}</span></div>
+    <div class="grid g3">
+      <div class="stat"><span class="k">الأعمال</span><span class="v num">${money(t.w)}</span></div>
+      <div class="stat"><span class="k">السواقين</span><span class="v num">${money(t.d)}</span></div>
+      <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(t.x)}</span></div>
+    </div>
+    <div class="kv" style="margin-top:8px"><span>نصيب كل شريك (النص)</span><b class="num">${money(t.net / 2)}</b></div>
+  </div>
+  <div class="sec">المعدات</div>
+  <div class="card tight">
+    ${eqs.map(e => { const s = stats(e.id); return `<a class="tile" href="#/eq/${e.id}">
+      <div class="nm"><b>${esc(e.name)}</b><span>${esc(e.note || '')} · أعمال ${money(s.w)}</span></div>
+      <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي</small></div></a>`; }).join('')}
+    ${DB.rentals.map(r => { const c = rentCalc(r); return `<a class="tile" href="#/rent/${r.id}">
+      <div class="nm"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${money(c.billed)}</span></div>
+      <div class="amt num ${c.rem < 0 ? 'neg' : ''}">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
+  </div>
+  <div class="sec">نظرة سريعة</div>
+  <div class="card tight">
+    <a class="row" href="#/inv"><div class="g"><b>فواتير لم تسدد</b><span>${unpaid.length} ${pl(unpaid.length, ['فاتورة', 'فاتورتين', 'فواتير', 'فاتورة'])}</span></div><div class="a num warn">${money(unpaidSum)}</div></a>
+    <a class="row" href="#/drv"><div class="g"><b>مستحق السواقين</b><span>${DB.drivers.length} ${pl(DB.drivers.length, ['سواق', 'سواقين', 'سواقين', 'سواق'])}</span></div><div class="a num">${money(drvRem)}</div></a>
+    <a class="row" href="#/debt"><div class="g"><b>مديونية مفتوحة</b><span>${DB.debts.filter(d => d.st === 'open').length} ${pl(DB.debts.filter(d => d.st === 'open').length, ['بند', 'بندين', 'بنود', 'بند'])}</span></div><div class="a num">${money(debtOpen)}</div></a>
+    <a class="row" href="#/rent/${DB.rentals[0] ? DB.rentals[0].id : ''}"><div class="g"><b>إيجار السيزر</b><span>متبقي عند العملاء</span></div><div class="a num">${money(rentRem)}</div></a>
+  </div>
+  <div style="height:8px"></div>
+  </div>` + nav('home');
+}
+
+function vEqList() {
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
+  return hdr('المعدات', 'صافي كل معدة') + `<div class="wrap">
+  <div class="card tight">
+  ${eqs.map(e => { const s = stats(e.id); return `<a class="tile" href="#/eq/${e.id}">
+    <div class="nm"><b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span></div>
+    <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · نصف ${money(s.net * (e.share || 50) / 100)}</small></div></a>`; }).join('')}
+  </div>
+  <div class="sec">إيجار يومي</div>
+  <div class="card tight">
+  ${DB.rentals.map(r => { const c = rentCalc(r); return `<a class="tile" href="#/rent/${r.id}">
+    <div class="nm"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${r.days.length} يوم · ${r.units.map(u => money(u.rate)).join(' / ')}</span></div>
+    <div class="amt num">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
+  </div>
+  <button class="btn ghost" onclick="addEquipment()" style="margin-top:6px">+ معدة جديدة</button>
+  <div style="height:8px"></div></div>` + nav('eq');
+}
+
+function vEq(id) {
+  const e = eqById(id); if (!e) return vEqList();
+  const s = stats(id);
+  let rows = ledgerOf(id).filter(r => inMonth(r.d));
+  if (UI.eqFilter !== 'all') rows = rows.filter(r => r.k === UI.eqFilter);
+  rows = rows.slice().sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.id.localeCompare(a.id));
+  const KIND = { work: ['أعمال', '#0d6b5f'], driver: ['سائق', '#a2540f'], expense: ['مصروف', '#b3261e'] };
+  return hdr(e.name, e.note || '') + `<div class="wrap">
+  ${monthSel()}
+  <div class="card">
+    <div class="grid g2">
+      <div class="stat big"><span class="k">الأعمال</span><span class="v num">${money(s.w)}</span></div>
+      <div class="stat big"><span class="k">الصافي</span><span class="v num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}</span></div>
+    </div>
+    <div class="grid g3" style="margin-top:8px">
+      <div class="stat"><span class="k">السائق</span><span class="v num">${money(s.d)}</span></div>
+      <div class="stat"><span class="k">المصروفات</span><span class="v num">${money(s.x)}</span></div>
+      <div class="stat"><span class="k">نصيب الشريك</span><span class="v num">${money(s.net * (e.share || 50) / 100)}</span></div>
+    </div>
+  </div>
+  <div class="tabs">
+    ${[['all', 'الكل'], ['work', 'أعمال'], ['driver', 'سائق'], ['expense', 'مصروفات']].map(it =>
+      `<button class="${UI.eqFilter === it[0] ? 'on' : ''}" onclick="UI.eqFilter='${it[0]}';render()">${it[1]}</button>`).join('')}
+  </div>
+  <div class="card tight">
+    ${rows.length ? rows.map(r => `<div class="row" onclick="editLedger('${r.id}')">
+      <div style="width:4px;height:30px;border-radius:3px;background:${KIND[r.k][1]}"></div>
+      <div class="g"><b>${esc(r.k === 'work' ? (r.who || 'بدون عميل') : KIND[r.k][0])}</b>
+        <span>${dmy(r.d)}${r.t ? ' · ' + esc(r.t) : ''}</span></div>
+      <div class="a num ${r.k === 'expense' ? 'neg' : ''}">${money(r.a)}</div></div>`).join('')
+      : '<div class="empty">مفيش حركات في الفترة دي</div>'}
+  </div>
+  <button class="btn" onclick="editLedger(null,'${id}')" style="margin-top:6px">+ حركة جديدة</button>
+  <div style="height:8px"></div>
+  </div>` + nav('eq');
+}
+
+function vInv() {
+  const taxed = UI.tab === 'taxed';
+  const list = DB.invoices.filter(i => !!i.taxed === taxed)
+    .filter(i => inMonth(i.d))
+    .sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const sum = invSum(taxed, i => inMonth(i.d));
+  const unpaid = list.filter(i => i.st === 'unpaid').reduce((s, i) => s + invTotal(i).gross, 0);
+  const vm = vatMonths();
+  const last = vm.length ? vm[vm.length - 1] : null;
+  return hdr('الفواتير', taxed ? 'بضريبة' : 'بدون ضريبة') + `<div class="wrap">
+  <div class="tabs">
+    <button class="${taxed ? 'on' : ''}" onclick="UI.tab='taxed';render()">بضريبة</button>
+    <button class="${!taxed ? 'on' : ''}" onclick="UI.tab='untaxed';render()">بدون ضريبة</button>
+  </div>
+  ${monthSel()}
+  <div class="card">
+    <div class="h"><span class="lbl">${sum.n} ${pl(sum.n, ['فاتورة', 'فاتورتين', 'فواتير', 'فاتورة'])}</span><span class="val num">${money(sum.amt)}</span></div>
+    ${taxed ? `<div class="kv"><span>الإجمالي بعد الضريبة والخصم</span><b class="num">${money(sum.gross)}</b></div>` : ''}
+    <div class="kv"><span>التكلفة</span><b class="num">${money(sum.costs)}</b></div>
+    <div class="kv"><span>الصافي</span><b class="num ${sum.net < 0 ? 'neg' : ''}">${money(sum.net)}</b></div>
+    <div class="kv"><span>لم تسدد</span><b class="num warn">${money(unpaid)}</b></div>
+  </div>
+  <div class="card tight">
+    ${list.length ? list.map(i => `<div class="row" onclick="editInvoice('${i.id}')">
+      <div class="g"><b>${esc(shortCo(i.co))}</b><span>${dmy(i.d)}${i.note ? ' · ' + esc(i.note) : ''}</span></div>
+      <div style="text-align:left">
+        <div class="a num">${money(i.amt)}</div>
+        <span class="chip ${i.st === 'paid' ? 'ok' : 'no'}">${i.st === 'paid' ? 'خالص' : 'لم تسدد'}</span>
+      </div></div>`).join('') : '<div class="empty">مفيش فواتير</div>'}
+  </div>
+  <button class="btn" onclick="editInvoice(null,${taxed})" style="margin-top:6px">+ فاتورة جديدة</button>
+  ${taxed ? `<div class="sec">رصيد الضريبة</div>
+  <div class="card tight"><div class="scroll"><table class="tbl">
+    <thead><tr><th>الشهر</th><th class="n">مبيعات</th><th class="n">مشتريات</th><th class="n">الرصيد</th></tr></thead>
+    <tbody>${vm.map(r => `<tr onclick="editVat('${r.m}')"><td>${mlbl(r.m)}</td><td class="n">${money(r.sale)}</td><td class="n">${money(r.buy)}</td>
+      <td class="n ${r.bal < 0 ? 'pos' : 'neg'}">${money(r.bal)}</td></tr>`).join('')}</tbody>
+    ${last ? `<tfoot><tr><td>آخر رصيد</td><td class="n"></td><td class="n"></td><td class="n">${money(last.bal)}</td></tr></tfoot>` : ''}
+  </table></div></div>
+  <div style="font-size:11.5px;color:var(--mut);margin:6px 4px">الرصيد = اللي قبله + ضريبة المبيعات − ضريبة المشتريات. السالب يعني رصيد لك.</div>` : ''}
+  <div style="height:8px"></div>
+  </div>` + nav('inv');
+}
+
+function vCust() {
+  const rows = custRows();
+  const tot = rows.reduce((a, r) => { a.b += r.billed; a.c += r.collected; return a; }, { b: 0, c: 0 });
+  return hdr('العملاء', 'المحتسب والمحصل') + `<div class="wrap">
+  <div class="card">
+    <div class="h"><span class="lbl">إجمالي المحتسب</span><span class="val num">${money(tot.b)}</span></div>
+    <div class="kv"><span>المحصل</span><b class="num pos">${money(tot.c)}</b></div>
+    <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.b - tot.c)}</b></div>
+  </div>
+  <div class="card tight">
+  ${rows.map(r => `<a class="row" href="#/cust/${encodeURIComponent(r.name)}">
+    <div class="g"><b>${esc(r.name)}</b><span>${r.n} ${pl(r.n, ['شغلانة', 'شغلانتين', 'شغلانات', 'شغلانة'])} · محصل ${money(r.collected)}</span></div>
+    <div class="a num ${r.billed - r.collected > 0 ? 'warn' : 'pos'}">${money(r.billed - r.collected)}</div></a>`).join('')}
+  </div>
+  <div class="sec">تحصيلات</div>
+  <div class="card tight">
+    ${DB.collections.slice().sort((a, b) => b.d.localeCompare(a.d)).map(c => `<div class="row" onclick="editCollect('${c.id}')">
+      <div class="g"><b>${esc(c.cust)}</b><span>${dmy(c.d)}${c.t ? ' · ' + esc(c.t) : ''}</span></div>
+      <div class="a num pos">${money(c.a)}</div></div>`).join('') || '<div class="empty">مفيش تحصيلات</div>'}
+  </div>
+  <button class="btn ghost" onclick="editCollect(null)" style="margin-top:6px">+ تحصيل</button>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+function vCustOne(name) {
+  name = decodeURIComponent(name);
+  const rows = DB.ledger.filter(r => r.k === 'work' && (r.who || 'غير محدد') === name)
+    .sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const billed = rows.reduce((s, r) => s + r.a, 0);
+  const coll = DB.collections.filter(c => c.cust === name);
+  const collected = coll.reduce((s, c) => s + c.a, 0);
+  return hdr(name, 'حساب العميل', '#/cust') + `<div class="wrap">
+  <div class="card">
+    <div class="grid g3">
+      <div class="stat"><span class="k">المحتسب</span><span class="v num">${money(billed)}</span></div>
+      <div class="stat"><span class="k">المحصل</span><span class="v num pos">${money(collected)}</span></div>
+      <div class="stat"><span class="k">المتبقي</span><span class="v num warn">${money(billed - collected)}</span></div>
+    </div>
+  </div>
+  <div class="sec">الشغل (${rows.length})</div>
+  <div class="card tight">
+    ${rows.map(r => `<div class="row" onclick="editLedger('${r.id}')">
+      <div class="g"><b>${esc(r.t || 'شغلانة')}</b><span>${dmy(r.d)} · ${esc(eqById(r.eq) ? eqById(r.eq).name : '')}</span></div>
+      <div class="a num">${money(r.a)}</div></div>`).join('') || '<div class="empty">مفيش شغل</div>'}
+  </div>
+  <div class="sec">التحصيلات</div>
+  <div class="card tight">
+    ${coll.map(c => `<div class="row" onclick="editCollect('${c.id}')">
+      <div class="g"><b>${esc(c.t || 'تحصيل')}</b><span>${dmy(c.d)}</span></div>
+      <div class="a num pos">${money(c.a)}</div></div>`).join('') || '<div class="empty">مفيش تحصيلات</div>'}
+  </div>
+  <button class="btn ghost" onclick="editCollect(null,'${esc(name)}')">+ تحصيل</button>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+function vDrv() {
+  const rows = DB.drivers.map(d => ({ d, due: drvDue(d.id), paid: drvPaid(d.id) }));
+  const tot = rows.reduce((a, r) => { a.due += r.due; a.paid += r.paid; return a; }, { due: 0, paid: 0 });
+  return hdr('السواقين', 'الساعات والإضافي واليومية') + `<div class="wrap">
+  <div class="card">
+    <div class="h"><span class="lbl">إجمالي المستحق</span><span class="val num">${money(tot.due)}</span></div>
+    <div class="kv"><span>المدفوع</span><b class="num pos">${money(tot.paid)}</b></div>
+    <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.due - tot.paid)}</b></div>
+  </div>
+  <div class="card tight">
+  ${rows.map(o => `<a class="tile" href="#/drv/${o.d.id}">
+    <div class="nm"><b>${esc(o.d.name)}</b><span>${o.d.daily ? 'يومية ' + money(o.d.daily) : 'سعر الساعة ' + money(o.d.otRate)}${o.d.daily ? ' · إضافي ' + money(o.d.otRate) : ''}</span></div>
+    <div class="amt num ${o.due - o.paid > 0 ? 'warn' : 'pos'}">${money(o.due - o.paid)}<small>متبقي</small></div></a>`).join('')}
+  </div>
+  <button class="btn ghost" onclick="addDriver()" style="margin-top:6px">+ سواق جديد</button>
+  <div style="height:8px"></div></div>` + nav('drv');
+}
+
+function vDrvOne(id) {
+  const d = DB.drivers.find(x => x.id === id); if (!d) return vDrv();
+  const ls = DB.driverLines.filter(l => l.drv === id).filter(l => inMonth(l.d))
+    .sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const all = DB.driverLines.filter(l => l.drv === id && inMonth(l.d));
+  const days = all.filter(l => l.k === 'day');
+  const due = all.reduce((s, l) => s + (l.k === 'pay' ? 0 : l.daily + l.ot * l.r), 0);
+  const paid = all.filter(l => l.k === 'pay').reduce((s, l) => s + l.daily, 0);
+  const hrs = days.reduce((s, l) => s + l.ot, 0);
+  const KIND = { day: ['يوم', '#0d6b5f'], add: ['إضافة', '#3b3f8f'], pay: ['دفعة', '#a2540f'] };
+  return hdr(d.name, `${d.daily ? 'يومية ' + money(d.daily) : 'سعر الساعة ' + money(d.otRate)}${d.daily ? ' · إضافي ' + money(d.otRate) : ''}`, '#/drv') + `<div class="wrap">
+  ${monthSel()}
+  <div class="card">
+    <div class="grid g2">
+      <div class="stat big"><span class="k">المستحق</span><span class="v num">${money(due)}</span></div>
+      <div class="stat big"><span class="k">المتبقي</span><span class="v num ${due - paid > 0 ? 'warn' : 'pos'}">${money(due - paid)}</span></div>
+    </div>
+    <div class="grid g3" style="margin-top:8px">
+      <div class="stat"><span class="k">أيام</span><span class="v num">${days.length}</span></div>
+      <div class="stat"><span class="k">ساعات إضافي</span><span class="v num">${money(hrs)}</span></div>
+      <div class="stat"><span class="k">مدفوع</span><span class="v num">${money(paid)}</span></div>
+    </div>
+  </div>
+  <div class="card tight">
+  ${ls.length ? ls.map(l => `<div class="row" onclick="editDLine('${l.id}')">
+    <div style="width:4px;height:30px;border-radius:3px;background:${KIND[l.k][1]}"></div>
+    <div class="g"><b>${esc(l.t || KIND[l.k][0])}</b><span>${[dmy(l.d)].concat(l.k === 'day' ? [l.ot ? money(l.ot) + ' س إضافي × ' + money(l.r) : '', l.daily ? 'يومية ' + money(l.daily) : ''].filter(Boolean) : []).join(' · ')}</span></div>
+    <div class="a num">${money(l.k === 'pay' ? -l.daily : l.daily + l.ot * l.r)}</div></div>`).join('')
+    : '<div class="empty">مفيش حركات في الفترة دي</div>'}
+  </div>
+  <button class="btn" onclick="editDLine(null,'${id}')" style="margin-top:6px">+ يوم أو دفعة</button>
+  <div style="height:8px"></div></div>` + nav('drv');
+}
+
+function vRent(id) {
+  const r = DB.rentals.find(x => x.id === id); if (!r) return vEqList();
+  const c = rentCalc(r);
+  const days = r.days.slice().sort((a, b) => b.d.localeCompare(a.d));
+  return hdr(r.cust === 'سيزر' ? 'سيزر' : r.cust, 'إيجار سيزر اليومي', '#/eq') + `<div class="wrap">
+  <div class="card">
+    <div class="h"><span class="lbl">المتبقي عند العميل</span><span class="val num ${c.rem < 0 ? 'pos' : 'warn'}">${money(c.rem)}</span></div>
+    <div class="grid g3">
+      <div class="stat"><span class="k">الإيجار</span><span class="v num">${money(c.billed)}</span></div>
+      <div class="stat"><span class="k">إضافات</span><span class="v num">${money(c.extras)}</span></div>
+      <div class="stat"><span class="k">مدفوع</span><span class="v num pos">${money(c.paid)}</span></div>
+    </div>
+    <div class="kv" style="margin-top:6px"><span>السعر اليومي</span><b class="num">${r.units.map(u => u.n + ' ' + money(u.rate)).join(' · ')}</b></div>
+  </div>
+  <div class="sec">الأيام · ${r.days.length}</div>
+  <div class="card tight">
+    ${days.map(d => `<div class="row" onclick="editRentDay('${r.id}','${d.d}')">
+      <div class="g"><b>${dmy(d.d)}</b><span>${d.q.map((q, i) => q ? r.units[i].n : '').filter(Boolean).join(' + ') || 'بدون'}</span></div>
+      <div class="a num">${money(d.q.reduce((t, q, i) => t + q * r.units[i].rate, 0))}</div></div>`).join('')}
+  </div>
+  <button class="btn" onclick="editRentDay('${r.id}','${today()}')" style="margin-top:6px">+ يوم</button>
+  <div class="sec">إضافات ومدفوعات</div>
+  <div class="card tight">
+    ${(r.extras || []).map((e, i) => `<div class="row" onclick="editRentExtra('${r.id}',${i})">
+      <div class="g"><b>${esc(e.t)}</b><span>إضافة</span></div><div class="a num">${money(e.a)}</div></div>`).join('')}
+    ${(r.pays || []).map((p, i) => `<div class="row" onclick="editRentPay('${r.id}',${i})">
+      <div class="g"><b>${esc(p.t || 'دفعة')}</b><span>${dmy(p.d)}</span></div><div class="a num pos">${money(p.a)}</div></div>`).join('')}
+  </div>
+  <div class="inline" style="margin-top:6px">
+    <button class="btn ghost sm" onclick="editRentExtra('${r.id}',-1)">+ إضافة</button>
+    <button class="btn ghost sm" onclick="editRentPay('${r.id}',-1)">+ دفعة</button>
+    <button class="btn ghost sm" onclick="editRent('${r.id}')">تعديل الأسعار</button>
+  </div>
+  <div style="height:8px"></div></div>` + nav('eq');
+}
+
+function vDebt() {
+  const open = DB.debts.filter(d => d.st === 'open');
+  const sum = open.reduce((s, d) => s + d.a, 0);
+  return hdr('المديونية', 'اللي عليك واللي لك') + `<div class="wrap">
+  <div class="card"><div class="h"><span class="lbl">مفتوح</span><span class="val num warn">${money(sum)}</span></div>
+  <div class="kv"><span>بنود</span><b class="num">${open.length}</b></div></div>
+  <div class="card tight">
+  ${DB.debts.slice().sort((a, b) => (a.st === b.st ? 0 : a.st === 'open' ? -1 : 1) || (b.d || '').localeCompare(a.d || '')).map(d => `<div class="row" onclick="editDebt('${d.id}')">
+    <div class="g"><b>${esc(d.who)}</b><span>${dmy(d.d)}${d.t ? ' · ' + esc(d.t) : ''}</span></div>
+    <div style="text-align:left"><div class="a num">${money(d.a)}</div>
+    <span class="chip ${d.st === 'paid' ? 'ok' : 'no'}">${d.st === 'paid' ? 'خالص' : 'باقي'}</span></div></div>`).join('')}
+  </div>
+  <button class="btn" onclick="editDebt(null)" style="margin-top:6px">+ بند جديد</button>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+function vMonth() {
+  const und = DB.ledger.filter(r => !r.d).length;
+  const ms = monthsList().slice().sort();
+  if (und) ms.push('');
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
+  const rows = ms.map(m => {
+    const o = { m, per: {} };
+    eqs.forEach(e => {
+      const r = DB.ledger.filter(x => x.eq === e.id && (m ? mkey(x.d) === m : !x.d));
+      const w = r.filter(x => x.k === 'work').reduce((s, x) => s + x.a, 0);
+      const d = r.filter(x => x.k === 'driver').reduce((s, x) => s + x.a, 0);
+      const x = r.filter(x => x.k === 'expense').reduce((s, x) => s + x.a, 0);
+      o.per[e.id] = { w, d, x, net: w - d - x };
+    });
+    o.net = eqs.reduce((s, e) => s + o.per[e.id].net, 0);
+    return o;
+  });
+  const T = rows.reduce((a, r) => a + r.net, 0);
+  return hdr('تقرير الشهر', 'صافي كل معدة بالشهر', '#/more') + `<div class="wrap">
+  <div class="card tight"><div class="scroll"><table class="tbl">
+    <thead><tr><th>الشهر</th>${eqs.map(e => `<th class="n">${esc(e.name)}</th>`).join('')}<th class="n">الإجمالي</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${r.m ? mlbl(r.m) : 'بدون تاريخ'}</td>${eqs.map(e => `<td class="n ${r.per[e.id].net < 0 ? 'neg' : ''}">${money(r.per[e.id].net)}</td>`).join('')}
+      <td class="n ${r.net < 0 ? 'neg' : ''}"><b>${money(r.net)}</b></td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>الإجمالي</td>${eqs.map(e => `<td class="n">${money(rows.reduce((s, r) => s + r.per[e.id].net, 0))}</td>`).join('')}
+      <td class="n">${money(T)}</td></tr></tfoot>
+  </table></div></div>
+  <div style="font-size:11.5px;color:var(--mut);margin:6px 4px">صافي الشهر = أعمال − سائق − مصروفات، لنفس المعدة.</div>
+  <div style="height:8px"></div></div>` + nav('more');
+}
+
+function vMore() {
+  const items = [
+    ['#/cust', 'العملاء', 'المحتسب والمحصل لكل عميل'],
+    ['#/eq', 'الإيجار اليومي', 'سيزر وطلبه'],
+    ['#/debt', 'المديونية', 'اللي عليك واللي لك'],
+    ['#/month', 'تقرير الشهر', 'صافي كل معدة بالشهر'],
+    ['#/set', 'الإعدادات', 'نسخة احتياطية وتصدير']
+  ];
+  return hdr('المزيد', '') + `<div class="wrap"><div class="card tight">
+  ${items.map(it => `<a class="tile" href="${it[0]}"><div class="nm"><b>${it[1]}</b><span>${it[2]}</span></div><div class="a">›</div></a>`).join('')}
+  </div>
+  <div style="font-size:11.5px;color:var(--mut);text-align:center;margin-top:14px">معدات وأوناش · بيانات الشيت من 1/2026 لـ12/2026</div>
+  </div>` + nav('more');
+}
+
+function vSet() {
+  return hdr('الإعدادات', '', '#/more') + `<div class="wrap">
+  ${memOnly ? '<div class="warnbar">التطبيق مش قادر يحفظ على الجهاز في الوضع ده. افتحه من لينك أو من الشاشة الرئيسية عشان البيانات تتحفظ.</div>' : ''}
+  <div class="card">
+    <div class="sec" style="margin-top:0">نقل البيانات</div>
+    <button class="btn sm" onclick="exportFile()">حفظ ملف بيانات</button>
+    <button class="btn ghost sm" onclick="copyBkText()" style="margin-top:6px">نسخ نص البيانات</button>
+    <textarea id="bktxt" readonly style="display:none;margin-top:8px"></textarea>
+    <div class="sec">استيراد</div>
+    <button class="btn ghost sm" onclick="pickFile()">استيراد من ملف</button>
+    <button class="btn ghost sm" onclick="importSheet()" style="margin-top:6px">استيراد بلصق نص</button>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:8px">النسخة الاحتياطية بتشيل كل حاجة. لو غيّرت تليفون، خدها من القديم واستوردها في الجديد.</div>
+  </div>
+  <div class="card">
+    <div class="sec" style="margin-top:0">تصدير</div>
+    <button class="btn ghost sm" onclick="exportCsv('ledger')">حركات المعدات CSV</button>
+    <button class="btn ghost sm" onclick="exportCsv('invoices')" style="margin-top:6px">الفواتير CSV</button>
+    <button class="btn ghost sm" onclick="exportCsv('drivers')" style="margin-top:6px">السواقين CSV</button>
+  </div>
+  <div class="card">
+    <div class="sec" style="margin-top:0">المعدات والسواقين</div>
+    <button class="btn ghost sm" onclick="addEquipment()">+ معدة</button>
+    <button class="btn ghost sm" onclick="addDriver()" style="margin-top:6px">+ سواق</button>
+  </div>
+  <div class="card">
+    <div class="sec" style="margin-top:0">خطر</div>
+    <button class="btn danger sm" onclick="resetAll()">رجّع بيانات الشيت من الأول</button>
+  </div>
+  <div style="font-size:11.5px;color:var(--mut);text-align:center;margin-top:10px">
+    ${DB.ledger.length} حركة · ${DB.invoices.length} فاتورة · ${DB.driverLines.length} سطر سواقين · ${DB.rentals.reduce((s, r) => s + r.days.length, 0)} يوم إيجار
+  </div></div>` + nav('more');
+}
+
+/* ============ sheet / forms ============ */
+let SHEET = null;
+function fhtml(f, i) {
+  const v = f.v == null ? '' : f.v;
+  if (f.t === 'select') return `<label>${esc(f.l)}</label><select id="f${i}">${f.o.map(o => `<option value="${esc(o[0])}" ${String(f.v) === String(o[0]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  if (f.t === 'textarea') return `<label>${esc(f.l)}</label><textarea id="f${i}">${esc(v)}</textarea>`;
+  if (f.t === 'num') return `<label>${esc(f.l)}</label><input id="f${i}" type="number" inputmode="decimal" step="any" value="${esc(v)}">`;
+  if (f.t === 'date') return `<label>${esc(f.l)}</label><input id="f${i}" type="date" value="${esc(v)}">`;
+  return `<label>${esc(f.l)}</label><input id="f${i}" type="text" value="${esc(v)}">`;
+}
+function openSheet(title, fields, onSave, onDelete) {
+  SHEET = { fields, onSave, onDelete, del: 0 };
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet'; el.id = 'sheet';
+  el.innerHTML = `<div class="in"><h3>${esc(title)}</h3>
+    ${fields.map(fhtml).join('')}
+    <div class="inline" style="margin-top:14px">
+      <button class="btn" onclick="sheetSave()">حفظ</button>
+      <button class="btn ghost" onclick="closeSheet()">إلغاء</button>
+    </div>
+    ${onDelete ? '<button class="btn danger" id="delb" style="margin-top:8px" onclick="sheetDel()">حذف</button>' : ''}
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
+  document.body.appendChild(el);
+}
+function closeSheet() { const s = $('#sheet'); if (s) s.remove(); SHEET = null; }
+function sheetSave() {
+  if (!SHEET) return;
+  const vals = SHEET.fields.map((f, i) => { const e = document.getElementById('f' + i); return f.t === 'num' ? n2(e.value) : e.value.trim(); });
+  const cb = SHEET.onSave, keep = SHEET;
+  closeSheet();
+  cb(vals);
+  save(); rerender();
+}
+function sheetDel() {
+  if (!SHEET) return;
+  if (!SHEET.del) { SHEET.del = 1; $('#delb').textContent = 'متأكد؟ اضغط تاني للحذف'; return; }
+  const cb = SHEET.onDelete;
+  closeSheet(); cb(); save(); rerender();
+}
+function rerender() {
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+}
+
+/* ============ CRUD ============ */
+function editLedger(id, eqId) {
+  const r = id ? DB.ledger.find(x => x.id === id) : { eq: eqId || DB.equipment[0].id, d: today(), k: 'work', who: '', t: '', a: 0 };
+  const eqs = DB.equipment.filter(e => e.mode === 'ledger');
+  openSheet(id ? 'تعديل حركة' : 'حركة جديدة', [
+    { l: 'النوع', t: 'select', v: r.k, o: [['work', 'أعمال (إيراد)'], ['driver', 'سائق'], ['expense', 'مصروفات']] },
+    { l: 'المعدة', t: 'select', v: r.eq, o: eqs.map(e => [e.id, e.name]) },
+    { l: 'التاريخ', t: 'date', v: r.d },
+    { l: 'العميل (للأعمال)', t: 'text', v: r.who },
+    { l: 'البيان', t: 'text', v: r.t },
+    { l: 'المبلغ', t: 'num', v: r.a }
+  ], v => {
+    const o = { id: id || uid('L'), eq: v[1], d: v[2], k: v[0], who: v[3], t: v[4], a: v[5] };
+    if (id) Object.assign(DB.ledger.find(x => x.id === id), o);
+    else DB.ledger.push(o);
+    toast('تم الحفظ');
+  }, id ? () => { DB.ledger = DB.ledger.filter(x => x.id !== id); toast('اتحذفت'); } : null);
+}
+
+function editInvoice(id, taxed) {
+  const i = id ? DB.invoices.find(x => x.id === id) : { taxed: !!taxed, co: '', taxNo: '', d: today(), amt: 0, st: 'paid', bank: '', po: '', note: '', costs: [] };
+  const costsTxt = (i.costs || []).map(c => c.t + ' | ' + c.a).join('\n');
+  openSheet(id ? 'تعديل فاتورة' : 'فاتورة جديدة', [
+    { l: 'الشركة', t: 'text', v: i.co },
+    { l: 'الرقم الضريبي', t: 'text', v: i.taxNo },
+    { l: 'أمر الشراء', t: 'text', v: i.po },
+    { l: 'التاريخ', t: 'date', v: i.d },
+    { l: 'المبلغ', t: 'num', v: i.amt },
+    { l: 'الحالة', t: 'select', v: i.st, o: [['paid', 'خالص'], ['unpaid', 'لم تسدد']] },
+    { l: 'تاريخ الحساب البنكي', t: 'date', v: i.bank },
+    { l: 'ملاحظة', t: 'text', v: i.note },
+    { l: 'التكلفة (سطر لكل بند: البيان | المبلغ)', t: 'textarea', v: costsTxt }
+  ], v => {
+    const costs = String(v[8] || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const p = l.split('|'); return { t: (p[0] || 'تكلفة').trim(), a: n2(p[1] || 0) };
+    }).filter(c => c.a);
+    const o = { id: id || uid('I'), taxed: i.taxed, co: v[0], taxNo: v[1], po: v[2], d: v[3], amt: v[4], st: v[5], bank: v[6], note: v[7], costs };
+    if (id) Object.assign(DB.invoices.find(x => x.id === id), o);
+    else DB.invoices.push(o);
+    toast('تم الحفظ');
+  }, id ? () => { DB.invoices = DB.invoices.filter(x => x.id !== id); toast('اتحذفت'); } : null);
+}
+
+function editDLine(id, drvId) {
+  const d = DB.drivers.find(x => x.id === drvId);
+  const l = id ? DB.driverLines.find(x => x.id === id) : { drv: drvId, d: today(), k: 'day', ot: 0, r: d ? d.otRate : 0, daily: d ? d.daily : 0, t: '' };
+  openSheet(id ? 'تعديل سطر' : 'سطر جديد', [
+    { l: 'النوع', t: 'select', v: l.k, o: [['day', 'يوم شغل'], ['add', 'إضافة (مرتب ثابت)'], ['pay', 'دفعة / تنزيل']] },
+    { l: 'التاريخ', t: 'date', v: l.d },
+    { l: 'اليومية', t: 'num', v: l.daily },
+    { l: 'ساعات إضافي', t: 'num', v: l.ot },
+    { l: 'سعر الساعة الإضافي', t: 'num', v: l.r },
+    { l: 'ملاحظة', t: 'text', v: l.t }
+  ], v => {
+    const o = { id: id || uid('P'), drv: l.drv, k: v[0], d: v[1], daily: v[2], ot: v[3], r: v[4], t: v[5] };
+    if (id) Object.assign(DB.driverLines.find(x => x.id === id), o);
+    else DB.driverLines.push(o);
+    toast('تم الحفظ');
+  }, id ? () => { DB.driverLines = DB.driverLines.filter(x => x.id !== id); toast('اتحذف'); } : null);
+}
+
+function addDriver() {
+  openSheet('سواق جديد', [
+    { l: 'الاسم', t: 'text', v: '' },
+    { l: 'اليومية', t: 'num', v: 0 },
+    { l: 'سعر الساعة الإضافي', t: 'num', v: 0 },
+    { l: 'ملاحظة', t: 'text', v: '' }
+  ], v => {
+    if (!v[0]) return toast('اكتب الاسم');
+    DB.drivers.push({ id: uid('D'), name: v[0], daily: v[1], otRate: v[2], note: v[3] });
+    toast('اتضاف');
+  });
+}
+function editDriver(id) {
+  const d = DB.drivers.find(x => x.id === id);
+  openSheet('تعديل السواق', [
+    { l: 'الاسم', t: 'text', v: d.name },
+    { l: 'اليومية', t: 'num', v: d.daily },
+    { l: 'سعر الساعة الإضافي', t: 'num', v: d.otRate }
+  ], v => { d.name = v[0]; d.daily = v[1]; d.otRate = v[2]; toast('تم'); },
+    () => { DB.drivers = DB.drivers.filter(x => x.id !== id); DB.driverLines = DB.driverLines.filter(l => l.drv !== id); toast('اتحذف'); });
+}
+
+function addEquipment() {
+  openSheet('معدة جديدة', [
+    { l: 'الاسم', t: 'text', v: '' },
+    { l: 'نوع الصفحة', t: 'select', v: 'ledger', o: [['ledger', 'حركات (أعمال/سائق/مصروفات)'], ['rental', 'إيجار يومي']] },
+    { l: 'نصيب الشريك %', t: 'num', v: 50 },
+    { l: 'ملاحظة', t: 'text', v: '' }
+  ], v => {
+    if (!v[0]) return toast('اكتب الاسم');
+    if (v[1] === 'rental') {
+      DB.rentals.push({ id: uid('R'), eq: 'x', cust: v[0], units: [{ n: 'أول', rate: 0 }, { n: 'تاني', rate: 0 }], days: [], extras: [], pays: [] });
+    } else {
+      DB.equipment.push({ id: uid('E'), name: v[0], mode: 'ledger', share: v[2] || 50, note: v[3] });
+    }
+    toast('اتضافت');
+  });
+}
+
+function editRent(id) {
+  const r = DB.rentals.find(x => x.id === id);
+  openSheet('إعدادات الإيجار', [
+    { l: 'اسم العميل', t: 'text', v: r.cust },
+    { l: 'اسم الوحدة الأولى', t: 'text', v: r.units[0] ? r.units[0].n : 'أول' },
+    { l: 'سعرها في اليوم', t: 'num', v: r.units[0] ? r.units[0].rate : 0 },
+    { l: 'اسم الوحدة التانية', t: 'text', v: r.units[1] ? r.units[1].n : 'تاني' },
+    { l: 'سعرها في اليوم', t: 'num', v: r.units[1] ? r.units[1].rate : 0 }
+  ], v => {
+    r.cust = v[0] || r.cust;
+    r.units = [{ n: v[1] || 'أول', rate: v[2] }, { n: v[3] || 'تاني', rate: v[4] }];
+    toast('تم');
+  });
+}
+
+function editRentDay(rid, d) {
+  const r = DB.rentals.find(x => x.id === rid);
+  const cur = r.days.find(x => x.d === d) || { d, q: r.units.map(() => 0) };
+  openSheet('يوم إيجار', [
+    { l: 'التاريخ', t: 'date', v: cur.d },
+    ...r.units.map((u, i) => ({ l: u.n + ' (العدد)', t: 'num', v: cur.q[i] || 0 }))
+  ], v => {
+    const o = { d: v[0], q: r.units.map((u, i) => Math.max(0, v[i + 1] || 0)) };
+    r.days = r.days.filter(x => x.d !== d && x.d !== o.d);
+    if (o.q.some(q => q)) r.days.push(o);
+    toast('تم');
+  }, r.days.some(x => x.d === d) ? () => { r.days = r.days.filter(x => x.d !== d); toast('اتحذف'); } : null);
+}
+function editRentExtra(rid, idx) {
+  const r = DB.rentals.find(x => x.id === rid);
+  const cur = idx >= 0 ? r.extras[idx] : { t: '', a: 0 };
+  openSheet(idx >= 0 ? 'تعديل إضافة' : 'إضافة', [
+    { l: 'البيان', t: 'text', v: cur.t },
+    { l: 'المبلغ', t: 'num', v: cur.a }
+  ], v => {
+    const o = { t: v[0] || 'إضافة', a: v[1] };
+    r.extras = r.extras || [];
+    if (idx >= 0) r.extras[idx] = o; else r.extras.push(o);
+    toast('تم');
+  }, idx >= 0 ? () => { r.extras.splice(idx, 1); toast('اتحذفت'); } : null);
+}
+function editRentPay(rid, idx) {
+  const r = DB.rentals.find(x => x.id === rid);
+  const cur = idx >= 0 ? r.pays[idx] : { d: today(), a: 0, t: 'دفعة' };
+  openSheet(idx >= 0 ? 'تعديل دفعة' : 'دفعة', [
+    { l: 'التاريخ', t: 'date', v: cur.d },
+    { l: 'المبلغ', t: 'num', v: cur.a },
+    { l: 'البيان', t: 'text', v: cur.t }
+  ], v => {
+    const o = { d: v[0], a: v[1], t: v[2] || 'دفعة' };
+    r.pays = r.pays || [];
+    if (idx >= 0) r.pays[idx] = o; else r.pays.push(o);
+    toast('تم');
+  }, idx >= 0 ? () => { r.pays.splice(idx, 1); toast('اتحذفت'); } : null);
+}
+
+function editDebt(id) {
+  const d = id ? DB.debts.find(x => x.id === id) : { d: today(), who: '', t: '', a: 0, st: 'open' };
+  openSheet(id ? 'تعديل بند' : 'بند جديد', [
+    { l: 'الاسم', t: 'text', v: d.who },
+    { l: 'البيان', t: 'text', v: d.t },
+    { l: 'المبلغ', t: 'num', v: d.a },
+    { l: 'التاريخ', t: 'date', v: d.d },
+    { l: 'الحالة', t: 'select', v: d.st, o: [['open', 'باقي'], ['paid', 'خالص']] }
+  ], v => {
+    const o = { id: id || uid('X'), who: v[0], t: v[1], a: v[2], d: v[3], st: v[4] };
+    if (id) Object.assign(DB.debts.find(x => x.id === id), o); else DB.debts.push(o);
+    toast('تم');
+  }, id ? () => { DB.debts = DB.debts.filter(x => x.id !== id); toast('اتحذف'); } : null);
+}
+
+function editCollect(id, cust) {
+  const c = id ? DB.collections.find(x => x.id === id) : { cust: cust || '', d: today(), a: 0, t: '' };
+  openSheet(id ? 'تعديل تحصيل' : 'تحصيل', [
+    { l: 'العميل', t: 'text', v: c.cust },
+    { l: 'التاريخ', t: 'date', v: c.d },
+    { l: 'المبلغ', t: 'num', v: c.a },
+    { l: 'البيان', t: 'text', v: c.t }
+  ], v => {
+    const o = { id: id || uid('C'), cust: v[0], d: v[1], a: v[2], t: v[3] };
+    if (id) Object.assign(DB.collections.find(x => x.id === id), o); else DB.collections.push(o);
+    toast('تم');
+  }, id ? () => { DB.collections = DB.collections.filter(x => x.id !== id); toast('اتحذف'); } : null);
+}
+
+function editVat(m) {
+  const v = DB.vatBuy.find(x => x.m === m) || { id: uid('V'), m: m, buy: 0 };
+  openSheet('ضريبة المشتريات · ' + mlbl(m), [
+    { l: 'ضريبة المشتريات (اللي دفعتها على مشترياتك)', t: 'num', v: v.buy }
+  ], val => {
+    const o = DB.vatBuy.find(x => x.m === m);
+    if (o) o.buy = val[0]; else DB.vatBuy.push({ id: v.id, m: m, buy: val[0] });
+    toast('تم');
+  });
+}
+
+/* ============ import / export ============ */
+const isEmpty = () => !DB.ledger.length && !DB.invoices.length && !DB.drivers.length && !DB.rentals.length;
+
+async function gunzipB64(b64) {
+  const bin = atob(b64.replace(/\s+/g, ''));
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  if (!('DecompressionStream' in window)) throw new Error('gzip-unsupported');
+  const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const buf = await new Response(stream).arrayBuffer();
+  return new TextDecoder().decode(buf);
+}
+async function gzipB64(text) {
+  if (!('CompressionStream' in window)) return null;
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  const buf = await new Response(stream).arrayBuffer();
+  const u8 = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+  return btoa(bin);
+}
+async function importText(raw) {
+  let text = String(raw || '').trim();
+  if (!text) return toast('مفيش نص');
+  try {
+    if (text.slice(0, 4) === 'MZ1:') text = await gunzipB64(text.slice(4));
+    const d = JSON.parse(text);
+    if (!d || d.v !== 1 || !d.equipment) throw new Error('bad');
+    d.ledger = d.ledger || []; d.drivers = d.drivers || []; d.driverLines = d.driverLines || [];
+    d.invoices = d.invoices || []; d.vatBuy = d.vatBuy || []; d.rentals = d.rentals || [];
+    d.debts = d.debts || []; d.collections = d.collections || [];
+    DB = d; save(); UI.month = ''; location.hash = '#/';
+    toast('اتستوردت البيانات');
+  } catch (e) {
+    toast(e.message === 'gzip-unsupported' ? 'المتصفح مش بيفك الضغط، استخدم ملف البيانات' : 'النص مش صحيح أو ناقص');
+  }
+}
+function pickFile() {
+  const el = document.getElementById('impfile');
+  if (el) el.click();
+}
+function onFile(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => importText(r.result);
+  r.readAsText(f);
+  inp.value = '';
+}
+function importSheet() {
+  openSheet('استيراد البيانات', [
+    { l: 'الصق نص البيانات هنا', t: 'textarea', v: '' }
+  ], v => { importText(v[0]); });
+}
+function startFresh() {
+  const base = ['ونش 55 طن', 'ونش 40 رقم 1', 'ونش 40 رقم 2'];
+  base.forEach(n => DB.equipment.push({ id: uid('E'), name: n, mode: 'ledger', share: 50, note: '' }));
+  ['سيزر', 'طلبه'].forEach(n => DB.rentals.push({ id: uid('R'), eq: 'sezar', cust: n, units: [{ n: 'برتقالي', rate: 0 }, { n: 'أزرق', rate: 0 }], days: [], extras: [], pays: [] }));
+  save(); render(); toast('جاهز، ابدأ تسجل');
+}
+
+/* ============ settings actions ============ */
+function copyBk() {
+  const t = $('#bk'); t.removeAttribute('readonly'); t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { }
+  if (navigator.clipboard) navigator.clipboard.writeText(t.value).catch(() => { });
+  t.setAttribute('readonly', 'readonly');
+  toast(ok ? 'اتنسخ' : 'اتظلل، انسخ بإيدك');
+}
+function restoreBk() {
+  openSheet('استرجاع نسخة', [{ l: 'الصق نص النسخة الاحتياطية هنا', t: 'textarea', v: '' }], v => {
+    try {
+      const d = JSON.parse(v[0]);
+      if (!d || d.v !== 1 || !d.equipment) throw 0;
+      DB = d; save(); toast('اتسترجع');
+    } catch (e) { toast('النص مش صحيح'); }
+  });
+}
+function exportCsv(kind) {
+  let rows = [];
+  if (kind === 'ledger') {
+    rows = [['المعدة', 'التاريخ', 'النوع', 'العميل', 'البيان', 'المبلغ']];
+    DB.ledger.forEach(r => rows.push([(eqById(r.eq) || {}).name || r.eq, r.d, r.k, r.who, r.t, r.a]));
+  } else if (kind === 'invoices') {
+    rows = [['النوع', 'الشركة', 'الرقم الضريبي', 'التاريخ', 'المبلغ', 'ضريبة', 'خصم', 'الإجمالي', 'التكلفة', 'الصافي', 'الحالة']];
+    DB.invoices.forEach(i => { const t = invTotal(i); rows.push([i.taxed ? 'بضريبة' : 'بدون', i.co, i.taxNo, i.d, i.amt, t.vat, t.wh, t.gross, t.costs, t.net, i.st === 'paid' ? 'خالص' : 'لم تسدد']); });
+  } else {
+    rows = [['السواق', 'التاريخ', 'النوع', 'اليومية', 'ساعات إضافي', 'سعر الساعة', 'الإجمالي', 'ملاحظة']];
+    DB.driverLines.forEach(l => { const d = DB.drivers.find(x => x.id === l.drv) || {}; rows.push([d.name, l.d, l.k, l.daily, l.ot, l.r, l.k === 'pay' ? -l.daily : l.daily + l.ot * l.r, l.t]); });
+  }
+  const csv = '\ufeff' + rows.map(r => r.map(c => `"${String(c == null ? '' : c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  try {
+    const b = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = kind + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('اتصدّر');
+  } catch (e) { toast('التصدير مش متاح هنا، استخدم النسخة الاحتياطية'); }
+}
+function exportFile() {
+  try {
+    const b = new Blob([JSON.stringify(DB)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = 'ma3dat-data.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('اتنزل الملف');
+  } catch (e) { toast('التنزيل مش متاح، استخدم نسخ النص'); }
+}
+async function copyBkText() {
+  const txt = JSON.stringify(DB);
+  const gz = await gzipB64(txt);
+  const out = gz ? 'MZ1:' + gz : txt;
+  const ta = document.getElementById('bktxt');
+  if (ta) { ta.value = out; ta.style.display = 'block'; }
+  try { await navigator.clipboard.writeText(out); toast('اتنسخ النص'); }
+  catch (e) { toast('اتظلل النص وانسخه'); }
+}
+function resetAll() {
+  openSheet('تأكيد', [{ l: 'هيرجع كل حاجة لبيانات الشيت الأولية. أي تعديل عملته هيضيع.', t: 'text', v: 'اكتب تم للتأكيد' }],
+    v => { if (v[0].indexOf('تم') === 0) { DB = clone(SEED); save(); toast('رجعت بيانات الشيت'); } else toast('اتلغى'); });
+}
+
+/* ============ router ============ */
+function render() {
+  const h = location.hash || '#/';
+  const p = h.replace(/^#\/?/, '').split('/');
+  let html;
+  try {
+    if (!p[0]) html = vHome();
+    else if (p[0] === 'eq') html = p[1] ? vEq(p[1]) : vEqList();
+    else if (p[0] === 'inv') html = vInv();
+    else if (p[0] === 'cust') html = p[1] ? vCustOne(p[1]) : vCust();
+    else if (p[0] === 'drv') html = p[1] ? vDrvOne(p[1]) : vDrv();
+    else if (p[0] === 'rent') html = vRent(p[1]);
+    else if (p[0] === 'debt') html = vDebt();
+    else if (p[0] === 'month') html = vMonth();
+    else if (p[0] === 'more') html = vMore();
+    else if (p[0] === 'set') html = vSet();
+    else html = vHome();
+  } catch (e) {
+    html = `<div class="wrap"><div class="card">حصل خطأ في العرض: ${esc(e.message)}</div></div>` + nav('');
+  }
+  $('#app').innerHTML = html;
+}
+
+DB = load();
+render();
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+
+/* service worker + update check (works only when hosted) */
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  navigator.serviceWorker.register('sw.js').catch(() => { });
+  fetch('version.json?x=' + Date.now()).then(r => r.json()).then(v => {
+    const seen = localStorage.getItem('ma3dat.build');
+    if (v && v.build) {
+      if (seen && String(v.build) !== seen) toast('في تحديث جديد، اقفل التطبيق وافتحه');
+      localStorage.setItem('ma3dat.build', String(v.build));
+    }
+  }).catch(() => { });
+}
+
+</script>
+</body>
+</html>
