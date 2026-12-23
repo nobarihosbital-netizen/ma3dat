@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 156;
+const BUILD = 157;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4405,7 +4405,11 @@ function inRep(d) {
 
 /* ---------- الوضع الحالي: اللي لينا واللي علينا ---------- */
 function currentStatus() {
-  const rep = repData();
+  /* متبقي الشركات بيتحسب على سنة كاملة مهما كانت الفترة المختارة في الشاشة */
+  const _rr = UI.repRange;
+  UI.repRange = 'year';
+  let rep;
+  try { rep = repData(); } finally { UI.repRange = _rr; }
   const cos = (rep.coList || []).map(c => ({ name: c.name, rem: Math.round(c.w - c.paid) }));
   const coNames = cos.map(c => nmNorm(c.name)).filter(Boolean);
   const coDueRows = cos.filter(c => c.rem > 0.5);
