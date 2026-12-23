@@ -290,7 +290,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 133;
+const BUILD = 134;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3878,13 +3878,23 @@ function vExp() {
   </div>
   <div class="sec">كشف كل شخص${m ? ' — ' + mlbl(m) : ''}</div>
   <div class="card tight">
-    ${peopleList().map(p => {
+    ${peopleShown().map(p => {
       const st = personStmt(p.id, m);
-      return `<a class="row" href="#/exp/p/${p.id}">
+      return `<div class="row" onclick="location.hash='#/exp/p/${p.id}'" style="cursor:pointer">
         <div class="g"><b>${esc(p.name)}</b><span>${esc(p.role || '')}${st.salary ? ' · مرتب ' + money(st.salary) : ''} · دفع ${money(st.expTotal)}${st.paid ? ' · اتدفع له ' + money(st.paid) : ''}${st.cashTotal ? ' · كاش للمصروفات ' + money(st.cashTotal) : ''}</span></div>
-        <div class="a num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</div></a>`;
-    }).join('')}
-    <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editPerson(null)">+ شخص</button></div>
+        <div class="a num ${st.rem > 0 ? 'warn' : 'pos'}">${money(st.rem)}</div>
+        <button class="btn ghost sm" style="width:auto;padding:4px 8px;margin-left:4px" onclick="event.stopPropagation();hidePerson('${p.id}')">إخفاء</button>
+      </div>`;
+    }).join('') || '<div class="empty">مفيش أشخاص ظاهرين</div>'}
+    <div class="inline" style="padding:10px 12px"><button class="btn ghost sm" onclick="editPerson(null)">+ شخص</button>${peopleHidden().length ? `<button class="btn ghost sm" onclick="UI.showHidden=!UI.showHidden;render()">المخفيين (${peopleHidden().length})</button>` : ''}</div>
+    ${UI.showHidden && peopleHidden().length ? peopleHidden().map(p => {
+      const st = personStmt(p.id, m);
+      return `<div class="row" style="opacity:.85">
+        <div class="g"><b>${esc(p.name)}</b><span>مخفي · دفع ${money(st.expTotal)}${st.paid ? ' · اتدفع له ' + money(st.paid) : ''}</span></div>
+        <div class="a num">${money(st.rem)}</div>
+        <button class="btn ghost sm" style="width:auto;padding:4px 8px;margin-left:4px" onclick="showPerson('${p.id}')">رجّعه</button>
+      </div>`;
+    }).join('') : ''}
   </div>
   ${groupByDay(rows).map(g => {
     const dayTot = g[1].reduce((a, r) => a + (+r.a || 0), 0);
@@ -5291,6 +5301,16 @@ function cosRows() {
     });
   });
   return out.filter(o => o.billed || o.paid || o.eq || o.nInv).sort((a, b) => b.rem - a.rem);
+}
+function peopleShown() { return peopleList().filter(p => !p.hidden); }
+function peopleHidden() { return peopleList().filter(p => p.hidden); }
+function hidePerson(id) {
+  const p = personById(id); if (!p) return;
+  p.hidden = true; save(); render(); toast('اتخفى من القايمة — معاملاته زي ما هي');
+}
+function showPerson(id) {
+  const p = personById(id); if (!p) return;
+  p.hidden = false; save(); render(); toast('رجع للقايمة');
 }
 function eqNamedMoves() {
   const norm = x => String(x || '').replace(/\s+/g, ' ').trim();
