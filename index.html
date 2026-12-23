@@ -288,7 +288,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 80;
+const BUILD = 81;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -4523,6 +4523,19 @@ function editTaxOfficial(m) {
     r.off = { out: n2(v[0]), inp: n2(v[1]), due: n2(v[2]), prev: n2(v[3]), res: n2(v[4]) };
     toast('اتحفظت أرقام الإقرار');
   }, () => { r.off = null; toast('اتشالت أرقام الإقرار — رجع للحساب الأوتوماتيك'); });
+  wireTaxCalc();
+}
+function wireTaxCalc() {
+  const g = i => document.getElementById('f' + i);
+  const o = g(0), inp = g(1), due = g(2), prev = g(3), res = g(4);
+  if (!o || !inp || !due || !prev || !res) return;
+  const upd = () => {
+    due.value = Math.round((n2(o.value) - n2(inp.value)) * 100) / 100;
+    res.value = Math.round((n2(due.value) - n2(prev.value)) * 100) / 100;
+  };
+  [o, inp, prev].forEach(el => { el.addEventListener('input', upd); el.addEventListener('change', upd); });
+  due.addEventListener('input', () => { res.value = Math.round((n2(due.value) - n2(prev.value)) * 100) / 100; });
+  upd();
 }
 
 function addTaxMonth() {
@@ -4553,6 +4566,12 @@ function editTaxOpen() {
     DB.taxOpen = { until: v[0], out: n2(v[1]), inp: n2(v[2]), paid: n2(v[3]), bal: n2(v[4]) };
     toast('اتحفظت الأرصدة الافتتاحية · الرصيد ' + money(DB.taxOpen.bal));
   }, DB.taxOpen ? () => { DB.taxOpen = null; toast('اتشالت — رجع للحساب من الفواتير'); } : null);
+  const gb = i => document.getElementById('f' + i);
+  const fo = gb(1), fi = gb(2), fp = gb(3), fb = gb(4);
+  if (fo && fi && fp && fb) {
+    const upd = () => { fb.value = Math.round((n2(fo.value) - n2(fi.value) - n2(fp.value)) * 100) / 100; };
+    [fo, fi, fp].forEach(el => { el.addEventListener('input', upd); el.addEventListener('change', upd); });
+  }
 }
 
 function delTaxPay(m, id) {
