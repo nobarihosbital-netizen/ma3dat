@@ -158,16 +158,22 @@ textarea{min-height:90px;font-size:12px;direction:ltr;text-align:left}
 }
 
 /* ---- quotation sheet v2 (company grade) ---- */
-.qwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#e7ecea;padding-bottom:12px}
-@media (max-width:860px){.qwrap{direction:ltr}.qsheet{min-width:760px;margin:0}}
+.qwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#e7ecea;padding-bottom:104px}
+.qbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#0d3b3a;padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 18px rgba(0,0,0,.18)}
+.qbar .qrow{display:flex;gap:8px;max-width:900px;margin:0 auto}
+.qbar .qbtn{flex:1;border:0;border-radius:12px;padding:13px 10px;font-family:inherit;font-weight:700;font-size:15px;background:#0d6b5f;color:#fff}
+.qbar .qbtn.ghost{flex:0 0 34%;background:rgba(255,255,255,.16);color:#fff}
+.qbar .qhint{color:#cfe3df;font-size:10.5px;margin-top:6px;text-align:center;line-height:1.4;max-width:900px;margin-left:auto;margin-right:auto}
+@media print{.qbar{display:none!important}.qwrap{padding-bottom:0}}
+@media (max-width:860px){.qwrap{direction:ltr;overflow:hidden}.qsheet{width:760px;min-width:760px;margin:0}}
 @media print{.qwrap{overflow:visible;background:#fff;padding:0}.qsheet{min-width:0}}
 .qsheet{background:#fff;color:#16211f;font-family:"Times New Roman",Times,serif;direction:ltr;text-align:left;max-width:210mm;margin:0 auto;padding:9mm;box-sizing:border-box;border-top:6px solid #0d3b3a}
 .qsheet .sh-head{display:flex;justify-content:space-between;align-items:center;gap:6mm;padding-bottom:4mm;border-bottom:2.5px solid #0d3b3a}
-.qsheet .sh-logo{width:76mm;max-height:22mm;object-fit:contain}
-.qsheet .sh-co{text-align:right;direction:rtl;line-height:1.45;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif}
+.qsheet .sh-logo{width:70mm;max-height:24mm;object-fit:contain}
+.qsheet .sh-co{text-align:right;direction:rtl;line-height:1.5;font-family:"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif}
 .qsheet .sh-co b{display:block;font-size:12.5pt;color:#0d3b3a;font-weight:700}
 .qsheet .sh-co span{display:block;font-size:9pt;color:#4a5c58;margin-top:.6mm}
-.qsheet .sh-co .sh-cn{margin-top:1.8mm;font-size:8.5pt;color:#0d3b3a;font-weight:700}
+.qsheet .sh-co .sh-cn{display:block;margin-top:1.4mm;font-size:9pt;color:#0d3b3a;font-weight:700}
 .qsheet .sh-title{margin-top:4mm;background:#0d3b3a;color:#fff;font-weight:700;letter-spacing:.05em;font-size:10.5pt;padding:2.2mm 4mm;border-bottom:3px solid #b8873a}
 .qsheet .sh-meta{display:grid;grid-template-columns:1fr 1fr;border:1px solid #d7e0dd;border-top:0;margin:0 0 0}
 .qsheet .sh-meta div{display:flex;justify-content:space-between;gap:3mm;padding:1.9mm 3mm;font-size:9pt;border-bottom:1px solid #e6ecea;background:#f6faf9}
@@ -229,7 +235,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 18;
+const BUILD = 24;
 let DB = null, memOnly = false;
 
 function load() {
@@ -333,7 +339,7 @@ function hdr(title, sub, back, contact) {
   return `<div class="topwrap">` + vbar() + `<div class="top">
     ${back ? `<button class="iconbtn" onclick="location.hash='${back}'">‹</button>` : ''}
     <div class="t">${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}
-      ${contact ? `<div class="ct">${CONTACT.map(c => `<div class="cl"><span>${esc(c.t)}${c.dash ? ' — ' : ' '}</span><a class="cn" href="tel:${c.n}">${c.n}</a></div>`).join('')}</div>` : ''}
+      ${contact ? `<div class="ct">${CONTACT.map(c => `<div class="cl"><span>${esc(c.t)}${c.dash ? ' — ' : ' '}</span>${c.m ? `<a class="cn" href="mailto:${c.m}">${c.m}</a>` : `<a class="cn" href="tel:${c.n}">${c.n}</a>`}</div>`).join('')}</div>` : ''}
     </div>
     <button class="iconbtn" onclick="location.hash='#/set'">⚙</button>
   </div></div>`;
@@ -351,7 +357,8 @@ const APP_NAME = 'ترست للمقاولات العمومية والتوريد�
 const APP_SUB = 'توريد المعدات الثقيلة والأوناش';
 const CONTACT = [
   { t: 'محاسب / محمد سيد عبدالسلام', n: '01111408856', dash: true },
-  { t: 'إدارة: الحاج عيد عبدالسلام محمد', n: '01010186101', dash: true }
+  { t: 'إدارة: الحاج عيد عبدالسلام محمد', n: '01010186101', dash: true },
+  { t: 'الإيميل', m: 'trust-contracting@outlook.com', dash: true }
 ];
 
 /* ============ views ============ */
@@ -777,7 +784,7 @@ const QDEF = {
     { en: 'Payment within 7-days from the date of delivery.', ar: 'السداد خلال 7 أيام من تاريخ التسليم.' },
     { en: 'If our offer is acceptable, the client to provide an approved Purchase Order prior work commencement.', ar: 'في حال الموافقة على العرض، يلتزم العميل بإصدار أمر شراء معتمد قبل بدء العمل.' }
   ],
-  sig: { name: 'Eid Basyouny', phones: '+2 01099888102  |  +2 01112060402  |  +2 01287817770', mails: 'trust-contracting@outlook.com  |  trust.3id@gamil.com' }
+  sig: { name: 'Eid Basyouny', phones: '+2 01099888102  |  +2 01112060402  |  +2 01287817770', mails: 'trust-contracting@outlook.com' }
 };
 
 function qDef() {
@@ -952,6 +959,7 @@ function newQuote() {
 function saveQuote(id) {
   const q = quotes().find(x => x.id === id);
   if (!q) return;
+  if (!document.getElementById('q-no')) return; // شاشة التعديل مش مفتوحة: مفيش بيانات تتقري
   const v = k => { const e = document.getElementById(k); return e ? e.value.trim() : ''; };
   const n = k => { const e = document.getElementById(k); return e ? n2(e.value) : 0; };
   q.d = v('q-d'); q.no = v('q-no'); q.client = v('q-client'); q.company = v('q-company');
@@ -1220,6 +1228,22 @@ try {
   }).catch(() => {});
 } catch (e) {}
 const QCO = { green: '#0d3b3a', gold: '#b8873a', ar: '"Geeza Pro","Segoe UI",Tahoma,Arial,sans-serif' };
+function fitSheet() {
+  const w = document.querySelector('.qwrap'), sh = document.querySelector('.qsheet');
+  if (!w || !sh) return;
+  sh.style.transform = ''; sh.style.transformOrigin = 'top left'; w.style.height = '';
+  if (window.innerWidth > 860) return;
+  const avail = w.clientWidth - 14;
+  const sc = Math.min(1, avail / sh.offsetWidth);
+  if (sc >= 0.99) return;
+  sh.style.transform = 'scale(' + sc + ')';
+  w.style.height = '0px';
+  requestAnimationFrame(() => {
+    const h = sh.getBoundingClientRect().height;
+    w.style.height = Math.round(h + 14) + 'px';
+  });
+}
+window.addEventListener('resize', () => { try { fitSheet(); } catch (e) {} });
 const qSub = q => (q.items || []).reduce((s, it) => s + (it.qty || 0) * (it.rate || 0), 0);
 const qVatPct = q => (q.vat == null ? 14 : +q.vat);
 const qTax = q => Math.round(qSub(q) * qVatPct(q)) / 100;
@@ -1229,24 +1253,20 @@ const qValid = q => (q.valid == null ? 15 : +q.valid);
 function vQuotePrint(id) {
   const q = quotes().find(x => x.id === id);
   if (!q) return vQuoteList();
-  const terms = q.terms || qDef().terms;
+  const terms = (q.terms && q.terms.some(t => ((t.ar || '') + (t.en || '')).trim())) ? q.terms : qDef().terms;
   const sig = q.sig || qDef().sig;
   const sub = qSub(q), tax = qTax(q), grand = qGrand(q);
-  return `<div class="noprint" style="position:sticky;top:0;z-index:20;background:#0d3b3a;padding:10px">
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn sm" style="flex:1" onclick="shareQuote('${q.id}')">مشاركة</button>
-      <button class="btn ghost sm" style="background:#fff" onclick="window.print()">حفظ PDF</button>
-      <button class="btn ghost sm" style="background:#fff" onclick="saveQuoteXlsx('${q.id}')">حفظ Excel</button>
-      <button class="btn ghost sm" style="background:#fff" onclick="location.hash='#/quote/${q.id}'">تعديل</button>
+  return `<div class="noprint qbar">
+    <div class="qrow">
+      <button class="qbtn ghost" onclick="location.hash='#/quote/${q.id}'">تعديل</button>
+      <button class="qbtn" onclick="shareQuote('${q.id}')">حفظ</button>
     </div>
-    <div style="color:#cfe3df;font-size:11px;margin-top:6px">دي المعاينة الجاهزة للمشاركة. اسحب الصفحة يمين وشمال لرؤية العرض كامل — الملف نفسه بيطلع A4 كامل. «حفظ PDF» من نافذة الطباعة اختار «حفظ في الملفات».</div>
+    <div class="qhint">«حفظ» يفتح قائمة المشاركة على طول (واتساب / إيميل / طباعة). عايز PDF؟ اختار «طباعة» من القائمة ← «حفظ في الملفات».</div>
   </div>
   <div class="qwrap"><div class="qsheet">
     <div class="sh-head">
-      <img class="sh-logo" src="logo.png" alt="TRUST" onerror="this.style.display='none'">
+      <img class="sh-logo" src="logo.png" alt="TRUST" onload="try{fitSheet()}catch(e){}" onerror="this.style.display='none'">
       <div class="sh-co">
-        <b>ترست للمقاولات العمومية والتوريدات الهندس</b>
-        <span>توريد المعدات الثقيلة والأوناش</span>
         <span class="sh-cn">محاسب / محمد سيد عبدالسلام — 01111408856</span>
         <span class="sh-cn">إدارة: الحاج عيد عبدالسلام محمد — 01010186101</span>
       </div>
@@ -1320,7 +1340,7 @@ function vQuotePrint(id) {
 /* ---- xlsx v2 ---- */
 function quoteXlsx(q) {
   const enc = new TextEncoder();
-  const terms = q.terms || qDef().terms, sig = q.sig || qDef().sig;
+  const terms = (q.terms && q.terms.some(t => ((t.ar || '') + (t.en || '')).trim())) ? q.terms : qDef().terms, sig = q.sig || qDef().sig;
   const sub = qSub(q), tax = qTax(q), grand = qGrand(q);
   const rows = [], merges = [];
   const W = { A: 5, B: 46, C: 9, D: 10, E: 15, F: 17 };
@@ -1336,10 +1356,13 @@ function quoteXlsx(q) {
     rows.push({ cells, ht: fixedHt || n * 15 + 3 });
     if (merged) merges.push(`A${rows.length}:${merge === true ? 'F' : merge}${rows.length}`);
   };
-  push([{ v: 'ترست للمقاولات العمومية والتوريدات الهندس', s: 11 }], true, 24);
-  push([{ v: 'توريد المعدات الثقيلة والأوناش', s: 12 }], true, 17);
+  push([], false, 24);
+  push([], false, 17);
+  push([], false, 16);
+  push([], false, 16);
   push([{ v: 'محاسب / محمد سيد عبدالسلام — 01111408856', s: 13 }], true, 16);
   push([{ v: 'إدارة: الحاج عيد عبدالسلام محمد — 01010186101', s: 13 }], true, 16);
+  push([{ v: 'trust-contracting@outlook.com', s: 13 }], true, 16);
   push([]);
   push([{ v: 'QUOTATION · عرض سعر', s: 14 }], true, 22);
   push([{ v: 'رقم العرض', s: 15 }, { v: q.no || '—', s: 16 }, { v: 'التاريخ', s: 15 }, { v: dmy(q.d), s: 16 }, { v: '', s: 0 }, { v: '', s: 0 }]);
@@ -1401,7 +1424,7 @@ function quoteXlsx(q) {
   if (LOGO_B64) {
     const bin = atob(LOGO_B64), png = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) png[i] = bin.charCodeAt(i);
-    const cx = 2735000, cy = 448000; // ~76mm x ~12.5mm
+    const cx = 2520000, cy = 792000; // ~70mm x ~22mm
     const draw = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
     const drawRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1883,6 +1906,7 @@ function render() {
     html = `<div class="wrap"><div class="card">حصل خطأ في العرض: ${esc(e.message)}</div></div>` + nav('');
   }
   $('#app').innerHTML = html;
+  try { if (typeof fitSheet === 'function') { fitSheet(); setTimeout(fitSheet, 250); } } catch (e) {}
   setTimeout(() => checkVersion(false), 30);
 }
 
