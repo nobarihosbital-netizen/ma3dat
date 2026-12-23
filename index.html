@@ -285,7 +285,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 64;
+const BUILD = 65;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -3121,6 +3121,7 @@ function quickApplyEq() {
 }
 function quickSaveAll(drvId) {
   const d = DB.drivers.find(x => x.id === drvId); if (!d) return;
+  const rate = UI.qrate == null ? drvOtRate(d) : UI.qrate;
   const days = quickDays(UI.qm || mkey(today()));
   const mine = DB.driverLines.filter(l => l.drv === drvId);
   let added = 0, upd = 0, advN = 0, skipped = 0;
