@@ -73,6 +73,13 @@ a{color:inherit;text-decoration:none}
 .tile .nm span{font-size:12px;color:var(--mut)}
 .tile .amt{text-align:left;font-weight:700;font-size:15px}
 .tile .amt small{display:block;font-weight:400;font-size:11.5px;color:var(--mut)}
+.crow{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:12px;text-decoration:none;color:inherit}
+.crow:last-child{border-bottom:0}
+.crow .cg{flex:1;min-width:0;line-height:1.35}
+.crow .cg b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .cg span{display:block;font-size:10.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .ca{font-weight:700;white-space:nowrap;direction:ltr;font-size:12.5px}
+.crow .ca small{display:block;font-weight:400;font-size:9.5px;color:var(--mut)}
 .sec{font-size:11px;color:var(--mut);margin:9px 4px 4px;font-weight:600;letter-spacing:.2px}
 .row{display:flex;gap:6px;align-items:center;padding:6px 9px;border-bottom:1px solid var(--line);font-size:12.5px}
 .row:last-child{border-bottom:0}
@@ -291,7 +298,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 163;
+const BUILD = 165;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -405,9 +412,13 @@ const coCut = nm => {
 };
 /* أرصدة افتتاحية للشركات: مستحق فقط — مش إيراد */
 const compOpenOf = nm => (DB.compOpen || []).filter(o => String(o.name || '').trim() === String(nm || '').trim());
-const compOpenSum = () => (DB.compOpen || []).filter(o => !o.info).reduce((s, o) => s + (+o.a || 0), 0);
-const compOpenInfoSum = () => (DB.compOpen || []).filter(o => o.info).reduce((s, o) => s + (+o.a || 0), 0);
-const compOpenExtra = () => (DB.compOpen || []).filter(o => o.inWorks === false && !o.info).reduce((s, o) => s + (+o.a || 0), 0);
+/* أسماء المعدات مش شركات: أي صف رصيد افتتاحي اسمه اسم معدة بيتشال من حسابات الشركات */
+const eqNameNorm = () => (DB.equipment || []).filter(e => e.mode === 'ledger').map(e => nmNorm(e.name)).filter(Boolean);
+const isEqNameStr = nm => { const q = nmNorm(nm); if (!q) return false; return eqNameNorm().some(x => q === x || q.indexOf(x) >= 0 || x.indexOf(q) >= 0); };
+const compOpenBad = () => (DB.compOpen || []).filter(o => isEqNameStr(o.name));
+const compOpenSum = () => (DB.compOpen || []).filter(o => !o.info && !isEqNameStr(o.name)).reduce((s, o) => s + (+o.a || 0), 0);
+const compOpenInfoSum = () => (DB.compOpen || []).filter(o => o.info && !isEqNameStr(o.name)).reduce((s, o) => s + (+o.a || 0), 0);
+const compOpenExtra = () => (DB.compOpen || []).filter(o => o.inWorks === false && !o.info && !isEqNameStr(o.name)).reduce((s, o) => s + (+o.a || 0), 0);
 /* الشركاء: الصافي بيتقسم على اتنين — النسب من الإعدادات */
 const PARTNERS = () => {
   const c = DB.cfg || {};
@@ -539,11 +550,12 @@ const custRows = () => {
   const map = new Map();
   DB.ledger.filter(r => r.k === 'work').forEach(r => {
     const k = r.who || 'غير محدد';
+    if (isEqNameStr(k)) return; /* اسم معدة — بيتحسب على المعدة نفسها */
     const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 };
     o.billed += r.a; o.n++; map.set(k, o);
   });
-  DB.collections.forEach(c => { const o = map.get(c.cust) || { name: c.cust, billed: 0, collected: 0, n: 0 }; o.collected += c.a; map.set(c.cust, o); });
-  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; if (op.info || op.inWorks !== false) o.info = (o.info || 0) + (+op.a || 0); else o.billed += (+op.a || 0); map.set(k, o); });
+  DB.collections.forEach(c => { if (isEqNameStr(c.cust)) return; const o = map.get(c.cust) || { name: c.cust, billed: 0, collected: 0, n: 0 }; o.collected += c.a; map.set(c.cust, o); });
+  (DB.compOpen || []).forEach(op => { const k = String(op.name || '').trim(); if (!k) return; if (isEqNameStr(k)) return; const o = map.get(k) || { name: k, billed: 0, collected: 0, n: 0 }; if (op.info || op.inWorks !== false) o.info = (o.info || 0) + (+op.a || 0); else o.billed += (+op.a || 0); map.set(k, o); });
   return Array.from(map.values()).sort((a, b) => (b.billed - b.collected) - (a.billed - a.collected));
 };
 const monthsList = () => {
@@ -648,12 +660,12 @@ function vHome() {
   </div>
   <div class="sec">المعدات</div>
   <div class="card tight">
-    ${eqs.map(e => { const s = stats(e.id); return `<a class="tile" href="#/eq/${e.id}">
-      <div class="nm"><b>${esc(e.name)}</b><span>${esc(e.note || '')} · أعمال ${money(s.w)}</span></div>
-      <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي</small></div></a>`; }).join('')}
-    ${DB.rentals.map(r => { const c = rentCalc(r); return `<a class="tile" href="#/rent/${r.id}">
-      <div class="nm"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${money(c.billed)}</span></div>
-      <div class="amt num ${c.rem < 0 ? 'neg' : ''}">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
+    ${eqs.map(e => { const s = stats(e.id); return `<a class="crow" href="#/eq/${e.id}">
+      <div class="cg"><b>${esc(e.name)}</b><span>${esc(e.note || '')}${e.note ? ' · ' : ''}أعمال ${money(s.w)}</span></div>
+      <div class="ca num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي</small></div></a>`; }).join('')}
+    ${DB.rentals.map(r => { const c = rentCalc(r); return `<a class="crow" href="#/rent/${r.id}">
+      <div class="cg"><b>${esc(r.cust)}</b><span>إيجار سيزر · ${money(c.billed)}</span></div>
+      <div class="ca num ${c.rem < 0 ? 'neg' : ''}">${money(c.rem)}<small>متبقي</small></div></a>`; }).join('')}
   </div>
   <div class="sec">التقارير</div>
   <div class="card tight">
@@ -675,30 +687,19 @@ function vEqList() {
   const eqs = DB.equipment.filter(e => e.mode === 'ledger');
   return hdr('المعدات', 'صافي كل معدة') + `<div class="wrap">
   <div class="card tight">
-  ${eqs.map(e => { const s = stats(e.id); return `<div class="tile" style="cursor:default">
-    <a class="nm" href="#/eq/${e.id}" style="text-decoration:none;color:inherit;flex:1">
-      <b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سائق ${money(s.d)} · مصروف ${money(s.x)}</span>${eqOpenOf(e.id) ? `<span style="color:#b8873a;font-weight:700">رصيد افتتاحي حتى ${dmy(eqOpenOf(e.id).until)} · صافي ${money((+eqOpenOf(e.id).w || 0) - (+eqOpenOf(e.id).d || 0) - (+eqOpenOf(e.id).x || 0))}</span>` : ''}</a>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-      <div class="amt num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي · ${pshare(s.net).map(x => esc(x.n.split(' ')[0]) + ' ' + money(x.a)).join(' · ')}</small></div>
-      <span style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="btn ghost sm" onclick="event.preventDefault();editEqOpen('${e.id}')">رصيد افتتاحي</button>
-        <button class="btn ghost sm" onclick="event.preventDefault();editEquipment('${e.id}')">تعديل الاسم</button>
-        <button class="btn danger sm" onclick="event.preventDefault();delEquipment('${e.id}')">حذف</button>
-      </span>
-    </div></div>`; }).join('')}
+  ${eqs.map(e => { const s = stats(e.id); const o = eqOpenOf(e.id); const opNet = o ? ((+o.w || 0) - (+o.d || 0) - (+o.x || 0)) : 0;
+    return `<a class="crow" href="#/eq/${e.id}">
+      <div class="cg"><b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سواقين ${money(s.d)} · مصروف ${money(s.x)}${o ? ' · افتتاحي ' + money(opNet) : ''}</span></div>
+      <div class="ca num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي</small></div>
+    </a>`; }).join('')}
   </div>
   <div class="sec">إيجار يومي</div>
   <div class="card tight">
-  ${DB.rentals.map(r => { const c = rentCalc(r); return `<div class="tile" style="cursor:default">
-    <a class="nm" href="#/rent/${r.id}" style="text-decoration:none;color:inherit;flex:1">
-      <b>${esc(r.cust)}</b><span>إيجار · ${r.days.length} يوم · ${r.units.map(u => money(u.rate)).join(' / ')}</span></a>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-      <div class="amt num">${money(c.rem)}<small>متبقي</small></div>
-      <span style="display:flex;gap:6px">
-        <button class="btn ghost sm" onclick="event.preventDefault();editRent('${r.id}')">تعديل</button>
-        <button class="btn danger sm" onclick="event.preventDefault();delRent('${r.id}')">حذف</button>
-      </span>
-    </div></div>`; }).join('')}
+  ${DB.rentals.map(r => { const c = rentCalc(r); return `<div class="crow">
+    <a class="cg" href="#/rent/${r.id}" style="text-decoration:none;color:inherit"><b>${esc(r.cust)}</b><span>إيجار · ${r.days.length} يوم · ${r.units.map(u => money(u.rate)).join(' / ')}</span></a>
+    <div class="ca num">${money(c.rem)}<small>متبقي</small></div>
+    <span class="rdel" onclick="rowDel('rent','${r.id}')">🗑</span>
+  </div>`; }).join('')}
   </div>
   <button class="btn" onclick="addEquipment()" style="margin-top:10px">+ إضافة معدة</button>
   <button class="btn ghost" style="margin-top:8px" onclick="location.hash='#/cos'">🏢 شركات العقود — كشوف حساب الشركات</button>
@@ -843,6 +844,10 @@ function vEq(id) {
     <button class="btn" onclick="editLedger(null,'${id}')">+ حركة جديدة</button>
     <button class="btn ghost" onclick="editExpense(null,'${id}')">+ مصروف</button>
   </div>
+  <div class="inline" style="margin-top:6px">
+    <button class="btn ghost sm" onclick="editEquipment('${id}')">تعديل اسم المعدة</button>
+    <button class="btn danger sm" onclick="delEquipment('${id}')">حذف المعدة</button>
+  </div>
   ${(() => { const invs = DB.invoices.filter(i => i.eq === id).slice().sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')));
     return `<div class="sec">فواتير (مستندات) — ${invs.length}</div>
   <div class="card tight">
@@ -923,6 +928,9 @@ function vCust() {
     <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.b - tot.c)}</b></div>
     ${compOpenSum() ? `<div class="kv"><span>منه رصيد افتتاحي مستحق (مش إيراد)</span><b class="num">${money(compOpenSum())}</b></div>` : ''}
   </div>
+  ${(compOpenBad().length || eqNamedMoves().length) ? `<div class="card" style="background:#fffdf6;border-color:#e8c98a" onclick="location.hash='#/cos/fix'">
+    <div class="kv" style="border:0"><span style="font-weight:800;color:#8a6d2f">${compOpenBad().length + eqNamedMoves().length} حركة/رصيد باسم معدة مش شركة — بتتحسب على المعدة · راجعها</span><b>›</b></div>
+  </div>` : ''}
   <div class="card tight">
   ${rows.map(r => `<a class="row" href="#/cust/${encodeURIComponent(r.name)}">
     <div class="g"><b>${esc(r.name)}</b><span>${r.n} ${pl(r.n, ['شغلانة', 'شغلانتين', 'شغلانات', 'شغلانة'])} · محصل ${money(r.collected)}</span></div>
@@ -930,7 +938,7 @@ function vCust() {
   </div>
   <div class="sec">أرصدة افتتاحية — مستحق بيتحسب في الأرصدة</div>
   <div class="card tight">
-    ${(() => { const ls = (DB.compOpen || []).filter(o => !o.info).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || '')));
+    ${(() => { const ls = (DB.compOpen || []).filter(o => !o.info && !isEqNameStr(o.name)).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || '')));
       return (ls.length ? ls.map(o => {
       const paidOpen = custMoves(o.name).paid;
       return `<div class="row" onclick="editCompOpen('${o.id}')">
@@ -944,7 +952,7 @@ function vCust() {
   </div>
   <div class="sec">أرصدة افتتاحية — متسجل للمعلومة فقط</div>
   <div class="card tight">
-    ${(() => { const ls = (DB.compOpen || []).filter(o => o.info).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || '')));
+    ${(() => { const ls = (DB.compOpen || []).filter(o => o.info && !isEqNameStr(o.name)).slice().sort((a, b) => String(b.until || '').localeCompare(String(a.until || '')));
       return (ls.length ? ls.map(o => `<div class="row" onclick="editCompOpen('${o.id}')">
       <div class="g"><b>${esc(o.name)} <span class="chip no">معلومة فقط</span></b><span>حتى ${dmy(o.until)}${coEqOf(o.name) && eqById(coEqOf(o.name)) ? ' · ' + esc(eqById(coEqOf(o.name)).name) : ''}${o.note ? ' · ' + esc(o.note) : ''} · مش داخل في الأرصدة</span></div>
       <div class="a num">${money(o.a)}</div></div>`).join('') : '<div class="empty">مفيش شركات متسجلة للمعلومة</div>'); })()}
@@ -1041,15 +1049,12 @@ function vDrv() {
     <div class="kv"><span>المتبقي</span><b class="num warn">${money(tot.due - tot.paid - tot.adv)}</b></div>
   </div>
   <div class="card tight">
-  ${rows.map(o => `<div class="tile" style="cursor:pointer" onclick="drvAllSheet('${o.d.id}')">
-    <div class="nm" style="flex:1"><b>${esc(o.d.name)}</b><span>${drvModeTxt(o.d)} · كل الأيام</span></div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-      <div class="amt num ${o.due - o.paid - o.adv > 0 ? 'warn' : 'pos'}">${money(o.due - o.paid - o.adv)}<small>متبقي</small></div>
-      <div style="display:flex;gap:6px;align-items:center">
-        <span class="rdel" onclick="event.stopPropagation();rowDel('drv','${o.d.id}')">🗑</span>
-        <a class="btn ghost sm" href="#/drv/${o.d.id}" onclick="event.stopPropagation()" style="text-decoration:none">صفحة السواق</a>
-      </div>
-    </div></div>`).join('')}
+  ${rows.map(o => `<div class="crow" onclick="drvAllSheet('${o.d.id}')">
+    <div class="cg"><b>${esc(o.d.name)}</b><span>${drvModeTxt(o.d)}</span></div>
+    <div class="ca num ${o.due - o.paid - o.adv > 0 ? 'warn' : 'pos'}">${money(o.due - o.paid - o.adv)}<small>متبقي</small></div>
+    <a class="btn ghost sm" href="#/drv/${o.d.id}" onclick="event.stopPropagation()" style="text-decoration:none;padding:3px 7px;font-size:11px">صفحة</a>
+    <span class="rdel" onclick="event.stopPropagation();rowDel('drv','${o.d.id}')">🗑</span>
+  </div>`).join('')}
   </div>
   <button class="btn ghost" onclick="drvRangeOpen()" style="margin-top:6px">كشف حساب لفترة (من تاريخ لـ تاريخ)</button>
   <button class="btn ghost" onclick="addDriver()" style="margin-top:6px">+ سواق جديد</button>
@@ -1325,13 +1330,13 @@ function vMore() {
     ['#/set', 'الإعدادات', 'نسخة احتياطية وتصدير']
   ];
   return hdr('المزيد', '') + `<div class="wrap">
-  <img src="logo.png" alt="TRUST" onerror="this.style.display='none'" style="width:100%;max-width:520px;display:block;margin:0 auto 12px;background:#fff;border-radius:14px;padding:10px 14px;box-sizing:border-box">
+  <img src="logo.png" alt="TRUST" onerror="this.style.display='none'" style="width:100%;max-width:210px;display:block;margin:0 auto 8px;background:#fff;border-radius:10px;padding:6px 10px;box-sizing:border-box">
   <div class="card">
     <div class="sec" style="margin-top:0">تصدير</div>
     <button class="btn sm" onclick="saveSysXlsx()">نسخة إكسل كاملة — كل الشاشات</button>
   </div>
   <div class="card tight">
-  ${items.map(it => `<a class="tile" href="${it[0]}"><div class="nm"><b>${it[1]}</b><span>${it[2]}</span></div><div class="a">›</div></a>`).join('')}
+  ${items.map(it => `<a class="crow" href="${it[0]}"><div class="cg"><b>${it[1]}</b><span>${it[2]}</span></div><div class="ca">›</div></a>`).join('')}
   </div>
   <div style="font-size:11.5px;color:var(--mut);text-align:center;margin-top:14px">ترست للمقاولات · بيانات الشيت من 1/2026 لـ12/2026</div>
   </div>` + nav('more');
@@ -1492,9 +1497,9 @@ const qNo = q => q.no || '—';
 function vQuoteList() {
   const list = quotes().slice().sort((a, b) => (b.d || '').localeCompare(a.d || ''));
   return hdr('عرض سعر', 'العروض المحفوظة', '#/more') + `<div class="wrap">
-  ${list.length ? `<div class="card tight">${list.map(q => `<a class="tile" href="#/quote/${q.id}">
-    <div class="nm"><b>${esc(q.company || q.client || 'بدون عميل')}</b><span>${dmy(q.d)} · ${(q.items || []).length} بند</span></div>
-    <div class="amt num">${money(qTotal(q))}<small>الإجمالي</small></div></a>`).join('')}</div>`
+  ${list.length ? `<div class="card tight">${list.map(q => `<a class="crow" href="#/quote/${q.id}">
+    <div class="cg"><b>${esc(q.company || q.client || 'بدون عميل')}</b><span>${dmy(q.d)} · ${(q.items || []).length} بند</span></div>
+    <div class="ca num">${money(qTotal(q))}<small>الإجمالي</small></div></a>`).join('')}</div>`
       : '<div class="card"><div class="empty">مفيش عروض محفوظة بعد</div></div>'}
   <button class="btn" onclick="newQuote()">+ عرض سعر جديد</button>
   <div style="height:8px"></div></div>` + nav('quote');
@@ -5757,15 +5762,30 @@ function vOpenFix() {
   return hdr('أرصدة افتتاحية فيها مشكلة', rows.length + ' صف', '#/eq') + `<div class="wrap">
   <div class="card" style="background:#fffdf6;border-color:#e8c98a">
     <div style="font-weight:800;color:#8a6d2f">${rows.length} صف رصيد افتتاحي شكله بايظ</div>
-    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">دي صفوف اتسجلت بأعمدة مزحلقة (اسم فيه أرقام، أو تاريخ مش تاريخ). الصفوف دي مش داخلة في أي حساب، فمسحها مش هيغيّر أي رقم في التقرير.</div>
+    <div style="font-size:12px;color:#5a6b80;line-height:1.8;margin-top:4px">صفوف اتسجلت بأعمدة مزحلقة، أو اتكتب فيها اسم معدة بدل شركة. اسم المعدة مش شركة: رصيدها المفروض يبقى في «رصيد افتتاحي» بتاع المعدة نفسها. من هنا تنقله للمعدة أو تمسحه.</div>
   </div>
   <div class="card tight">
-    ${rows.map(o => `<div class="row">
-      <div class="g"><b>${esc(o.name)}</b><span>التاريخ: ${esc(String(o.until || 'فاضي'))} · المبلغ ${money(o.a)}</span></div>
+    ${rows.map(o => { const eq = eqMatch(o.name); const op = eq ? eqOpenOf(eq) : null;
+      const eqNm = eq ? ((eqById(eq) || {}).name || '') : '';
+      const opTxt = op ? `المعدة عندها رصيد افتتاحي حتى ${dmy(op.until)} (أعمال ${money(op.w)}) — الرصيد ده متسجل هناك، فامسح الصف` : (eq ? 'المعدة لسه ملهاش رصيد افتتاحي — انقله للمعدة' : '');
+      return `<div class="row" style="flex-wrap:wrap">
+      <div class="g"><b>${esc(o.name)}</b><span>التاريخ: ${esc(String(o.until || 'فاضي'))} · المبلغ ${money(o.a)}${eq ? ' · المعدة: ' + esc(eqNm) : ''}</span>
+      ${opTxt ? `<span style="color:#8a6d2f;font-weight:700">${opTxt}</span>` : ''}</div>
+      ${eq && !op ? `<button class="btn ghost sm" style="width:auto;padding:5px 10px" onclick="moveOpenToEq('${o.id}')">انقله للمعدة</button>` : ''}
       <button class="btn danger sm" style="width:auto;padding:5px 10px" onclick="delBadOpen('${o.id}')">امسحه</button>
-    </div>`).join('') || '<div class="empty">مفيش صفوف بايظة — تمام</div>'}
+    </div>`; }).join('') || '<div class="empty">مفيش صفوف بايظة — تمام</div>'}
   </div>
   <div style="height:8px"></div></div>` + nav('eq');
+}
+function moveOpenToEq(id) {
+  const o = (DB.compOpen || []).find(x => x.id === id); if (!o) return;
+  const eq = eqMatch(o.name); if (!eq) { toast('مفيش معدة مطابقة للاسم ده'); return; }
+  DB.eqOpen = DB.eqOpen || [];
+  const rec = DB.eqOpen.find(x => x.eq === eq);
+  if (rec) { rec.w = (+rec.w || 0) + (+o.a || 0); rec.until = rec.until || o.until; }
+  else DB.eqOpen.push({ eq: eq, until: o.until, w: +o.a || 0, d: 0, x: 0 });
+  DB.compOpen = (DB.compOpen || []).filter(x => x.id !== id);
+  save(); render(); toast('اتنقل لرصيد افتتاحي للمعدة');
 }
 function eqNamedMoves() {
   const norm = x => String(x || '').replace(/\s+/g, ' ').trim();
