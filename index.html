@@ -291,7 +291,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 161;
+const BUILD = 163;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -1885,7 +1885,48 @@ function quoteXlsx(q) {
     { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) }
   ]);
 }
+/* اسم الملف ثابت بالعربي — من غير تاريخ ولا أرقام، عشان كل حفظ يستبدل اللي قبله */
+function fixFileName(nm) {
+  let s = String(nm || 'ملف').trim();
+  const m = s.match(/\.(pdf|xlsx|json|jpg|png)$/i);
+  const ext = m ? '.' + m[1].toLowerCase() : '';
+  if (m) s = s.slice(0, -m[0].length);
+  s = s.replace(/[\u0660-\u0669]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  /* شيل أي تاريخ أو مدى تواريخ في الآخر */
+  s = s.replace(/\s*[-–—]\s*\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}(\s*(لـ|إلى|to)\s*\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})?\s*$/i, '');
+  s = s.replace(/\s*[-–—]\s*\d{4}-\d{2}-\d{2}\s*(لـ\s*\d{4}-\d{2}-\d{2})?\s*$/, '');
+  s = s.replace(/\s*[-–—]\s*\d{4}-\d{2}\s*$/, '');
+  s = s.replace(/\s*(شهر|سنة|من|لـ)?\s*\d{4}\s*$/, m2 => /شهر|سنة/.test(m2) ? '' : m2);
+  s = s.replace(/\s*[-–—]\s*$/, '').trim();
+  s = s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+  if (!s) s = 'ملف';
+  /* أسماء ثابتة للحاجات العامة */
+  if (s === 'تقرير') s = 'التقرير-السنوي';
+  if (/^Quotation/i.test(s)) s = 'عرض-سعر';
+  if (s === 'اقرار-الضريبة' || s === 'إقرار-الضريبة') s = 'كشف-الضريبة';
+  return s + ext;
+}
+const _saveHandles = {};
+async function saveAs(name, blob) {
+  const nm = fixFileName(name);
+  try {
+    if (window.showSaveFilePicker) {
+      let h = _saveHandles[nm];
+      if (!h) {
+        h = await window.showSaveFilePicker({ suggestedName: nm, types: [{ description: nm, accept: { [blob.type || 'application/octet-stream']: [nm.slice(nm.lastIndexOf('.'))] } }] });
+        _saveHandles[nm] = h;
+      }
+      const w = await h.createWritable();
+      await w.write(blob); await w.close();
+      toast('اتحفظ: ' + nm);
+      return true;
+    }
+  } catch (e) { if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return false; }
+  downloadQ(nm, blob);
+  return true;
+}
 function downloadQ(name, blob) {
+  name = fixFileName(name);
   try {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2255,8 +2296,8 @@ async function sharePdfBlob(blob, nm, title) {
     const url = URL.createObjectURL(blob);
     const w = window.open(url, '_blank');
     setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 120000);
-    if (!w) downloadQ(nm, blob); else toast('الملف اتفتح — شاركه أو احفظه من العارض');
-  } catch (e) { downloadQ(nm, blob); }
+    if (!w) await saveAs(nm, blob); else toast('الملف اتفتح — شاركه أو احفظه من العارض');
+  } catch (e) { await saveAs(nm, blob); }
 }
 async function shareQuotePdf(id){
   const q=quotes().find(x=>x.id===id); if(!q) return;
@@ -3222,7 +3263,7 @@ async function shareBookXlsx(bytes, nm, title) {
     const file = new File([blob], nm, { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title || 'إكسل' }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
-  downloadQ(nm, blob);
+  await saveAs(nm, blob);
 }
 async function custXlsx(name) {
   try {
@@ -4131,7 +4172,7 @@ async function previewPdf(title, inner, nm) {
     : `<div class="card">مش قادر أعرض الصورة، بس تقدر تشارك أو تحفظ.</div>`;
   pvBox(title, body,
     async () => { const b = await pdfFromInner(inner); await sharePdfBlob(b, nm, title); },
-    async () => { const b = await pdfFromInner(inner); downloadQ(nm, b); });
+    async () => { const b = await pdfFromInner(inner); await saveAs(nm, b); });
 }
 function previewBook(title, sheets, nm) {
   const sh = sheets[0] || { cols: [], rows: [] };
@@ -4141,7 +4182,7 @@ function previewBook(title, sheets, nm) {
     <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الملف فيه ${sheets.length} شيت${sheets.length > 1 ? 'ات' : ''}: ${sheets.map(x => esc(x.name)).join(' · ')}</div>`;
   pvBox(title, html,
     async () => { await shareBookXlsx(bookXlsx(sheets), nm, title); },
-    async () => { downloadQ(nm, new Blob([bookXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
+    async () => { await saveAs(nm, new Blob([bookXlsx(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
 }
 
 function previewRows(title, cols, rows, nm, build) {
@@ -4150,7 +4191,7 @@ function previewRows(title, cols, rows, nm, build) {
   pvBox(title, `<div class="scroll"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body || '<tr><td>فاضي</td></tr>'}</tbody></table></div>
     <div style="font-size:11.5px;color:var(--mut);margin-top:6px">أول ${Math.min(rows.length, 60)} سطر من ${rows.length}</div>`,
     async () => { const b = await build(); await shareBookXlsx(b, nm, title); },
-    async () => { const b = await build(); downloadQ(nm, new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
+    async () => { const b = await build(); await saveAs(nm, new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); });
 }
 
 /* ---------- فورم المصروف بعدة بنود في نفس اليوم ---------- */
@@ -6582,7 +6623,7 @@ function exportFile() {
     const b = new Blob([JSON.stringify(DB)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(b);
-    a.download = 'ma3dat-data.json';
+    a.download = 'نسخة-بيانات-المعدات.json';
     document.body.appendChild(a); a.click(); a.remove();
     toast('اتنزل الملف');
   } catch (e) { toast('التنزيل مش متاح، استخدم نسخ النص'); }
