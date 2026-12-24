@@ -77,7 +77,7 @@ a{color:inherit;text-decoration:none}
 .crow:last-child{border-bottom:0}
 .crow .cg{flex:1;min-width:0;line-height:1.35}
 .crow .cg b{display:block;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.crow .cg span{display:block;font-size:10.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .cg span{display:block;font-size:10px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crow .ca{font-weight:700;white-space:nowrap;direction:ltr;font-size:12.5px}
 .crow .ca small{display:block;font-weight:400;font-size:9.5px;color:var(--mut)}
 .sec{font-size:11px;color:var(--mut);margin:9px 4px 4px;font-weight:600;letter-spacing:.2px}
@@ -298,7 +298,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 165;
+const BUILD = 166;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -502,6 +502,12 @@ function drvCalcLine(d, h) {
   const ot = (h == null) ? 0 : Math.max(0, Math.round((h - drvDayHours(d)) * 100) / 100);
   return { daily: (+d.daily || 0), ot: ot, r: rate };
 }
+function drvShortTxt(d) {
+  const m = drvMode(d), off = drvOffRate(d);
+  if (m === 'hour') return money(drvOtRate(d)) + '/ساعة';
+  if (m === 'flat') return money(+((d || {}).daily) || 0) + '/يوم بدون ساعات';
+  return money(+((d || {}).daily) || 0) + '/يوم · ' + drvDayHours(d) + ' س · إضافي ' + money(drvOtRate(d)) + (off ? ' · بدون شغل ' + money(off) : '');
+}
 function drvModeTxt(d) {
   const m = drvMode(d), off = drvOffRate(d);
   let s;
@@ -689,7 +695,7 @@ function vEqList() {
   <div class="card tight">
   ${eqs.map(e => { const s = stats(e.id); const o = eqOpenOf(e.id); const opNet = o ? ((+o.w || 0) - (+o.d || 0) - (+o.x || 0)) : 0;
     return `<a class="crow" href="#/eq/${e.id}">
-      <div class="cg"><b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سواقين ${money(s.d)} · مصروف ${money(s.x)}${o ? ' · افتتاحي ' + money(opNet) : ''}</span></div>
+      <div class="cg"><b>${esc(e.name)}</b><span>أعمال ${money(s.w)} · سواقين ${money(s.d)} · مصروف ${money(s.x)}</span></div>
       <div class="ca num ${s.net < 0 ? 'neg' : ''}">${money(s.net)}<small>صافي</small></div>
     </a>`; }).join('')}
   </div>
@@ -1050,7 +1056,7 @@ function vDrv() {
   </div>
   <div class="card tight">
   ${rows.map(o => `<div class="crow" onclick="drvAllSheet('${o.d.id}')">
-    <div class="cg"><b>${esc(o.d.name)}</b><span>${drvModeTxt(o.d)}</span></div>
+    <div class="cg"><b>${esc(o.d.name)}</b><span>${drvShortTxt(o.d)}</span></div>
     <div class="ca num ${o.due - o.paid - o.adv > 0 ? 'warn' : 'pos'}">${money(o.due - o.paid - o.adv)}<small>متبقي</small></div>
     <a class="btn ghost sm" href="#/drv/${o.d.id}" onclick="event.stopPropagation()" style="text-decoration:none;padding:3px 7px;font-size:11px">صفحة</a>
     <span class="rdel" onclick="event.stopPropagation();rowDel('drv','${o.d.id}')">🗑</span>
