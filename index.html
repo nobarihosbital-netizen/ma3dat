@@ -298,7 +298,7 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 166;
+const BUILD = 167;
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -5775,8 +5775,8 @@ function vOpenFix() {
       const eqNm = eq ? ((eqById(eq) || {}).name || '') : '';
       const opTxt = op ? `المعدة عندها رصيد افتتاحي حتى ${dmy(op.until)} (أعمال ${money(op.w)}) — الرصيد ده متسجل هناك، فامسح الصف` : (eq ? 'المعدة لسه ملهاش رصيد افتتاحي — انقله للمعدة' : '');
       return `<div class="row" style="flex-wrap:wrap">
-      <div class="g"><b>${esc(o.name)}</b><span>التاريخ: ${esc(String(o.until || 'فاضي'))} · المبلغ ${money(o.a)}${eq ? ' · المعدة: ' + esc(eqNm) : ''}</span>
-      ${opTxt ? `<span style="color:#8a6d2f;font-weight:700">${opTxt}</span>` : ''}</div>
+      <div class="g"><b>${esc(o.name)}</b><span style="white-space:normal;line-height:1.5">التاريخ: ${esc(String(o.until || 'فاضي'))} · المبلغ ${money(o.a)}${eq ? ' · المعدة: ' + esc(eqNm) : ''}</span>
+      ${opTxt ? `<span style="white-space:normal;line-height:1.5;color:#8a6d2f;font-weight:700">${opTxt}</span>` : ''}</div>
       ${eq && !op ? `<button class="btn ghost sm" style="width:auto;padding:5px 10px" onclick="moveOpenToEq('${o.id}')">انقله للمعدة</button>` : ''}
       <button class="btn danger sm" style="width:auto;padding:5px 10px" onclick="delBadOpen('${o.id}')">امسحه</button>
     </div>`; }).join('') || '<div class="empty">مفيش صفوف بايظة — تمام</div>'}
