@@ -298,7 +298,10 @@ const shortCo = c => {
   return c.length > 24 ? c.slice(0, 24) + '…' : c;
 };
 const pl = (n, f) => n === 1 ? f[0] : n === 2 ? f[1] : (n >= 3 && n <= 10) ? f[2] : f[3];
-const BUILD = 167;
+const BUILD = 168;
+/* رقم الإصدار اللي بيظهر للمستخدم — بيتزوّد واحد مع كل تحديث يشوفه */
+const REL = 1;
+const arNum = n => String(n == null ? '' : n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
 let DB = null, memOnly = false;
 
 function cleanMails(v) {
@@ -592,7 +595,7 @@ function nav(active) {
 }
 function vbar() {
   return `<div class="vbar" id="vbar">
-    <span class="vl">النسخة <b class="num">${BUILD}</b><span id="ver-new" style="display:none">· آخر نسخة <b class="num" id="ver-last">…</b></span></span>
+    <span class="vl">الإصدار <b>${arNum(REL)}</b><span id="ver-new" style="display:none">· فيه تحديث</span><span id="ver-last" style="display:none"></span></span>
     <button class="vb" id="ver-btn" style="display:none" onclick="hardReload()">تحديث دلوقتي</button>
   </div>`;
 }
@@ -637,7 +640,7 @@ function vWelcome() {
   <div class="sec">أو</div>
   <button class="btn ghost" onclick="startFresh()">ابدأ من جديد من غير بيانات قديمة</button>
   <div style="font-size:11.5px;color:var(--mut);margin-top:14px;text-align:center">
-    لو نسخت البيانات من تليفون تاني، استخدم «نسخ النص» هناك والصقه هنا.
+    الصق هنا النص اللي نسخته من التليفون التاني.
   </div>
   </div>` + nav('home');
 }
@@ -744,7 +747,7 @@ function vEq(id) {
       <div class="stat"><span class="k">نصيب ${esc(PARTNERS()[0].n.split(' ')[0])} (${PARTNERS()[0].p}%)</span><span class="v num">${money(pshare(s.net)[0].a)}</span></div>
       <div class="stat"><span class="k">نصيب ${esc(PARTNERS()[1].n.split(' ')[0])} (${PARTNERS()[1].p}%)</span><span class="v num">${money(pshare(s.net)[1].a)}</span></div>
     </div>
-    <div style="font-size:11.5px;color:var(--mut);margin-top:8px">السائق: أيام مسجلة ${money(s.dl)}${s.dm ? ' · حركات يدوية ' + money(s.dm) : ''} — السلف مش بتتخصم من المعدة</div>
+    <div style="font-size:11.5px;color:var(--mut);margin-top:8px">السائق: أيام ${money(s.dl)}${s.dm ? ' · يدوي ' + money(s.dm) : ''} · السلف مش بتتخصم</div>
     ${s.full && s.full.pre && (s.full.pre.n || s.full.pre.dl) ? `<div style="font-size:11.5px;color:#b3261e;margin-top:4px;font-weight:700">قبل الرصيد الافتتاحي (حتى ${dmy(s.full.cut)}) — مش محسوبة: ${s.full.pre.n} حركة · أثرها الصافي لو كانت محسوبة ${money(s.full.pre.w - s.full.pre.d - s.full.pre.dl - s.full.pre.x)}<br><span style="font-weight:400">أعمال ${money(s.full.pre.w)} · سائق ${money(s.full.pre.d + s.full.pre.dl)} · مصروفات ${money(s.full.pre.x)}</span></div>` : ''}
     ${expByType(id).length ? `<div style="font-size:11.5px;color:var(--mut);margin-top:4px">${expByType(id).map(b => esc(b[0]) + ' ' + money(b[1])).join(' · ')}</div>` : ''}
     <div class="inline" style="margin-top:10px">
@@ -919,7 +922,7 @@ function vInv() {
       <td class="n ${r.bal < 0 ? 'pos' : 'neg'}">${money(r.bal)}</td></tr>`).join('')}</tbody>
     ${last ? `<tfoot><tr><td>آخر رصيد</td><td class="n"></td><td class="n"></td><td class="n">${money(last.bal)}</td></tr></tfoot>` : ''}
   </table></div></div>
-  <div style="font-size:11.5px;color:var(--mut);margin:6px 4px">الرصيد = اللي قبله + ضريبة المبيعات − ضريبة المشتريات. السالب يعني رصيد لك.</div>` : ''}
+  <div style="font-size:11.5px;color:var(--mut);margin:6px 4px">الرصيد = مبيعات − مشتريات. السالب رصيد لك.</div>` : ''}
   <div style="height:8px"></div>
   </div>` + nav('inv');
 }
@@ -1261,9 +1264,9 @@ function vEid() {
     <button class="btn ghost" onclick="eidPdf()">PDF</button>
     <button class="btn ghost" onclick="eidXls()">إكسل</button>
   </div>
-  <div style="font-size:11.5px;color:var(--mut);margin:8px 4px">الرصيد = (طالع − واصل) تراكمي بالترتيب الزمني. الرقم الكبير رصيد آخر الحركة، واللي تحته رصيد اللي قبلها.</div>
-  <div style="font-size:11.5px;color:var(--mut);margin:0 4px 4px">الـ PDF والإكسل بيطلعوا الحركات الظاهرة بس (نفس الفلتر) مع الإجماليات والرصيد.</div>
-  <div style="font-size:11.5px;color:var(--mut);margin:0 4px 4px">الحساب ده لوحده — مش داخل في المعدات ولا الفواتير ولا أي حساب تاني.</div>
+  <div style="font-size:11.5px;color:var(--mut);margin:8px 4px">الرصيد تراكمي بالترتيب الزمني.</div>
+  <div style="font-size:11.5px;color:var(--mut);margin:0 4px 4px">التصدير بيطلع الظاهر بس.</div>
+  <div style="font-size:11.5px;color:var(--mut);margin:0 4px 4px">حساب لوحده — مش داخل في المعدات.</div>
   <div style="height:8px"></div></div>` + nav('eid');
 }
 
@@ -1353,10 +1356,10 @@ function vSet() {
   <img src="logo.png" alt="TRUST" onerror="this.style.display='none'" style="width:100%;max-width:420px;display:block;margin:0 auto 12px;background:#fff;border-radius:14px;padding:10px 14px;box-sizing:border-box">
   ${memOnly ? '<div class="warnbar">التطبيق مش قادر يحفظ على الجهاز في الوضع ده. افتحه من لينك أو من الشاشة الرئيسية عشان البيانات تتحفظ.</div>' : ''}
   <div class="card">
-    <div class="sec" style="margin-top:0">النسخة</div>
-    <div class="kv"><span>رقم النسخة اللي شغالة عندك</span><b class="num">${BUILD}</b></div>
-    <button class="btn sm" onclick="forceUpdate()">تحديث التطبيق لأحدث نسخة</button>
-    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">لو الشاشة مش بتتحدث لوحدها، اضغط الزرار ده. رقم النسخة بيظهر فوق في كل شاشة.</div>
+    <div class="sec" style="margin-top:0">الإصدار</div>
+    <div class="kv"><span>الإصدار اللي عندك</span><b>${arNum(REL)}</b></div>
+    <button class="btn sm" onclick="forceUpdate()">تحديث التطبيق</button>
+    <div style="font-size:11px;color:var(--mut);margin-top:6px">لو الشاشة مش بتتحدث لوحدها، اضغط تحديث.</div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">نقل البيانات</div>
@@ -1366,7 +1369,7 @@ function vSet() {
     <div class="sec">استيراد</div>
     <button class="btn ghost sm" onclick="pickFile()">استيراد من ملف</button>
     <button class="btn ghost sm" onclick="importSheet()" style="margin-top:6px">استيراد بلصق نص</button>
-    <div style="font-size:11.5px;color:var(--mut);margin-top:8px">النسخة الاحتياطية بتشيل كل حاجة. لو غيّرت تليفون، خدها من القديم واستوردها في الجديد.</div>
+    <div style="font-size:11px;color:var(--mut);margin-top:8px">النسخة بتشيل كل حاجة — انقلها للتليفون الجديد.</div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">تصدير</div>
@@ -1375,20 +1378,20 @@ function vSet() {
     <button class="btn ghost sm" onclick="exportCsv('drivers')" style="margin-top:6px">السواقين CSV</button>
     <button class="btn ghost sm" onclick="exportCsv('eid')" style="margin-top:6px">حساب عيد CSV</button>
     <button class="btn sm" onclick="saveSysXlsx()" style="margin-top:10px">نسخة إكسل كاملة — كل الشاشات</button>
-    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">ملف واحد فيه شيت لكل شاشة، بمعادلات وإجماليات تلقائية.</div>
+    <div style="font-size:11px;color:var(--mut);margin-top:6px">شيت لكل شاشة بمعادلات وإجماليات.</div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">الفواتير الضريبية</div>
     <div class="kv"><span>ضريبة القيمة المضافة</span><b class="num">${vatPct()}%</b></div>
     <div class="kv"><span>خصم المقاولات</span><b class="num">${whPct()}%</b></div>
     <button class="btn ghost sm" onclick="editRates()" style="margin-top:6px">تعديل النسبتين</button>
-    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الصافي = المبلغ + الضريبة − الخصم. بتتطبق على كل الفواتير الضريبية والكشوف والتقارير.</div>
+    <div style="font-size:11px;color:var(--mut);margin-top:6px">الصافي = المبلغ + الضريبة − الخصم.</div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">الشركاء ونصيب كل واحد</div>
     ${PARTNERS().map(x => `<div class="kv"><span>نصيب ${esc(x.n)}</span><b class="num">${x.p}%</b></div>`).join('')}
     <button class="btn ghost sm" onclick="editPartners()" style="margin-top:6px">تعديل النسب</button>
-    <div style="font-size:11.5px;color:var(--mut);margin-top:6px">الصافي (أعمال − سواقين − مصروفات + الرصيد الافتتاحي) بيتقسم على الشركاء بالنسب دي.</div>
+    <div style="font-size:11px;color:var(--mut);margin-top:6px">الصافي بيتقسم على الشركاء بالنسب دي.</div>
   </div>
   <div class="card">
     <div class="sec" style="margin-top:0">المعدات والسواقين</div>
@@ -2194,6 +2197,11 @@ function jpegPdf(jpg, iw, ih){
   push('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(parts,{type:'application/pdf'});
 }
+function isCancel(e) {
+  const n = String((e && e.name) || '');
+  const m = String((e && e.message) || '');
+  return n === 'AbortError' || n === 'NotAllowedError' || /cancel|abort|dismiss|إلغاء/i.test(m);
+}
 function pdfMsg(e) {
   if (!e) return 'خطأ غير معروف';
   if (typeof e === 'string') return e;
@@ -2299,8 +2307,8 @@ async function sharePdfBlob(blob, nm, title) {
   try {
     const file = new File([blob], nm, { type: 'application/pdf' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: title || 'PDF' }); return; }
-      catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.share({ files: [file] }); return; }
+      catch (e) { if (isCancel(e)) return; }
     }
   } catch (e) {}
   try {
@@ -3272,8 +3280,8 @@ async function shareBookXlsx(bytes, nm, title) {
   const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   try {
     const file = new File([blob], nm, { type: blob.type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title || 'إكسل' }); return; }
-  } catch (e) { if (e && e.name === 'AbortError') return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+  } catch (e) { if (isCancel(e)) return; }
   await saveAs(nm, blob);
 }
 async function custXlsx(name) {
@@ -3652,7 +3660,7 @@ function vQuick(id) {
       <button class="btn ghost sm" onclick="quickSetAll('d')">كل الأيام: يوم ${money(daily)}</button>
       <button class="btn ghost sm" onclick="quickSetAll('o')">كل الأيام: بدون شغل ${money(offR)}</button>
     </div>
-    <div style="font-size:11px;color:var(--mut);margin-top:8px;line-height:1.6">في كل يوم اختار: «يوم ${money(daily)}» أو «بدون شغل ${money(offR)}» من غير وقتين، أو «وقتين» واكتب من/لـ فيتحسب ${money(daily)} لأول ${drvDayHours(d)} ساعات وباقي الساعات إضافي. اكتب الساعة بالأرقام: 8 يعني ٨ الصبح · 20 يعني ٨ بالليل · 4 يعني ٤ الفجر. اليوم اللي مش مختار مش بيتحفظ.</div>
+    <div style="font-size:11px;color:var(--mut);margin-top:8px;line-height:1.6">اختار: يوم / بدون شغل / وقتين — واللي مش مختار مش بيتحفظ.</div>
   </div>
   <div class="qgrid">
     <div class="qhdr"><span>من الساعة</span><span>لـ الساعة</span><span>المعدة</span><span>سلفة</span></div>
@@ -4161,18 +4169,17 @@ function pvBox(title, bodyHtml, shareFn, saveFn) {
   el.className = 'sheet'; el.id = 'sheet';
   el.innerHTML = `<div class="in" style="max-height:92vh;overflow:auto">
     <h3>${esc(title)}</h3>
-    <div style="font-size:11.5px;color:var(--mut);margin:-2px 0 10px">دي معاينة قبل الحفظ — تقدر ترجع من غير ما تحفظ</div>
+    <div style="font-size:11px;color:var(--mut);margin:-2px 0 8px">معاينة قبل الحفظ</div>
     ${bodyHtml}
-    <div class="inline" style="margin-top:12px">
-      <button class="btn" onclick="__pvShare()">مشاركة</button>
-      <button class="btn ghost" onclick="__pvSave()">حفظ</button>
-    </div>
+    <button class="btn" style="margin-top:12px" onclick="__pvShare()">ابعتلي الملف على الشات</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="__pvSave()">حفظ في الملفات / شارك كملف</button>
+    <div style="font-size:11px;color:var(--mut);margin-top:4px">الشات أسهل على الآيفون — الحفظ لو حابب تحتفظ بيه.</div>
     <button class="btn ghost" style="margin-top:8px" onclick="closeSheet()">رجوع</button>
   </div>`;
   el.addEventListener('click', e => { if (e.target === el) closeSheet(); });
   document.body.appendChild(el);
-  window.__pvShare = async () => { try { await shareFn(); } catch (e) { failBox('تعذّر المشاركة', e); } };
-  window.__pvSave = async () => { try { await saveFn(); } catch (e) { failBox('تعذّر الحفظ', e); } };
+  window.__pvShare = async () => { try { await shareFn(); } catch (e) { if (isCancel(e)) return; failBox('تعذّر المشاركة', e); } };
+  window.__pvSave = async () => { try { await saveFn(); } catch (e) { if (isCancel(e)) return; failBox('تعذّر الحفظ', e); } };
 }
 async function previewPdf(title, inner, nm) {
   toast('بنجهّز المعاينة…');
@@ -4752,7 +4759,7 @@ function vProfit() {
       ${row('صافي الربح', 'net', true)}
       ${p.shares.map(sh => `<tr><td>نصيب ${esc(sh.n)} ${sh.p}%</td>${p.cols.map(() => '<td class="c num"></td>').join('')}<td class="c num">${money(sh.a)}</td></tr>`).join('')}
     </tbody></table></div>
-  <div style="font-size:11.5px;color:#5a6b80;margin:6px 4px 0;line-height:1.8">إجمالي الأعمال = الرصيد الافتتاحي + حركة الفترة، وبيساوي رصيد المعدة اللي في الشاشة الرئيسية.</div>
+  <div style="font-size:11.5px;color:#5a6b80;margin:6px 4px 0;line-height:1.8">الأعمال = الافتتاحي + حركة الفترة.</div>
   <div class="inline" style="margin-top:10px">
     <button class="btn" onclick="profitPdf()">معاينة وPDF</button>
     <button class="btn ghost" onclick="profitXlsx()">إكسل</button>
@@ -4903,7 +4910,7 @@ function vRep() {
     ${pshare(d.net).map(x => `<div class="kv" style="margin-top:8px"><span>نصيب ${esc(x.n)} (${x.p}%)</span><b class="num">${money(x.a)}</b></div>`).join('')}
     <div class="kv"><span>مدفوعات الشركات في الفترة</span><b class="num pos">${money(d.paidCo)}</b></div>
     ${d.openNet ? `<div class="kv" style="border-top:2px solid var(--line);margin-top:6px;padding-top:8px"><span>${d.openDates.length > 1 ? 'الأساس الافتتاحي (لكل معدة تاريخها)' : 'الأساس الافتتاحي حتى ' + dmy(d.openDates[0] || '') + ' (داخل الفترة)'}</span><b class="num">${money(d.openNet)}</b></div>
-    ${d.openByEq.length ? `<div style="font-size:11px;color:#5a6b80;line-height:1.8;margin:2px 4px 0">${d.openByEq.map(x => esc(x.name) + ': حتى ' + dmy(x.until)).join(' · ')} — الحركات اللي بعد تاريخ كل معدة بس هي اللي بتتحسب.</div>` : ''}` : ''}
+    ${d.openByEq.length ? `<div style="font-size:11px;color:#5a6b80;line-height:1.8;margin:2px 4px 0">${d.openByEq.map(x => esc(x.name) + ': حتى ' + dmy(x.until)).join(' · ')} — بعد تاريخ الافتتاحي بس.</div>` : ''}` : ''}
     ${d.preCount ? `<div class="kv"><span>حركات قبل الرصيد الافتتاحي (مش محسوبة) — ${d.preCount} حركة</span><b class="num">${money(d.preNet)}</b></div>` : ''}
     <div class="kv" style="background:#eef3f9;border-radius:8px;padding:8px 10px;margin-top:6px"><span style="font-weight:800">الرصيد الحالي = الأساس + صافي حركات الفترة</span><b class="num" style="font-size:15px">${money(d.currentBal)}</b></div>
   </div>
@@ -4918,7 +4925,7 @@ function vRep() {
   ${d.openSum.n ? `<div class="card" style="background:#f7f9fc">
     <div class="kv"><span>${d.openDates.length > 1 ? 'أرصدة افتتاحية بتواريخ مختلفة لكل معدة' : 'أرصدة افتتاحية حتى ' + dmy(d.openSum.until)} — أساس داخل حساب الفترة</span><b class="num">${money(d.openNet)}</b></div>
     ${d.openByEq.map(x => `<div style="font-size:11.5px;color:#5a6b80;padding:0 12px;line-height:1.8">${esc(x.name)}: حتى ${dmy(x.until)} · صافي ${money(x.net)}</div>`).join('')}
-    <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(Math.round(d.openSum.w))} · سواقين ${money(Math.round(d.openSum.d))} · مصروفات ${money(Math.round(d.openSum.x))} — الحركات اللي قبل التاريخ ده مش بتتحسب تاني، واللي بعده بتتضاف عليه.</div>
+    <div style="font-size:11.5px;color:#5a6b80;margin-top:4px">أعمال ${money(Math.round(d.openSum.w))} · سواقين ${money(Math.round(d.openSum.d))} · مصروفات ${money(Math.round(d.openSum.x))} — اللي قبل التاريخ ده مش محسوب.</div>
   </div>` : ''}
   ${d.monthList.length > 1 ? `<div class="sec">بالشهر — والرصيد بعده</div>
   <div class="card tight"><table class="sh-tbl">
@@ -4981,7 +4988,7 @@ function repInner() {
       const ln = (lbl, key, bold) => `<tr${bold ? ' style="background:#eef3f9;font-weight:800"' : ''}><td>${lbl}</td>${p.cols.map(c => `<td class="c num">${money(c[key])}</td>`).join('')}<td class="c num">${money(p.tot[key])}</td></tr>`;
       const sh = p.shares.map(x => `<tr><td>نصيب ${esc(x.n)} ${x.p}% / Partner Share</td>${p.cols.map(() => '<td class="c num"></td>').join('')}<td class="c num">${money(x.a)}</td></tr>`).join('');
       return `<table class="sh-tbl"><thead>${hd}</thead><tbody>${ln('إجمالي الأعمال', 'w')}${ln('السواقين', 'drv')}${ln('المصروفات', 'x')}${ln('صافي الربح', 'net', true)}${sh}</tbody></table>
-      <div style="font-size:10.5px;color:#5a6b80;margin:3px 2px 6px;line-height:1.6">الأرقام دي = الرصيد الافتتاحي (لكل معدة بتاريخه) + حركة الفترة، وهي نفس أرقام تقرير «صافي الربح» ونفس «الرصيد الحالي» تحت. الجدول اللي فوق بتاع حركات الفترة بس.</div>`;
+      <div style="font-size:10.5px;color:#5a6b80;margin:3px 2px 6px;line-height:1.6">نفس أرقام تقرير صافي الربح.</div>`;
     })()}
     <div class="sh-tot"><table>
       <tr><td>الأعمال / Revenue</td><td class="c num">${money(d.work)}</td></tr>
@@ -5193,7 +5200,7 @@ function vTax() {
     <button class="btn ghost" onclick="taxPdf()">كل الشهور PDF</button>
     <button class="btn ghost" onclick="taxXlsx()">كل الشهور إكسل</button>
   </div>
-  <div style="font-size:11.5px;color:var(--mut);margin:8px 4px 0">ق.م.م بتتسحب أوتوماتيك من الفواتير الضريبية (${vatPct()}%). ضريبة المدخلات بتدخلها بإيدك لكل شهر. الرصيد الدائن السابق بيتسحب من نتيجة الشهر اللي قبله وتقدر تعدله.</div>
+  <div style="font-size:11.5px;color:var(--mut);margin:8px 4px 0">الضريبة بتتسحب من الفواتير الضريبية — المدخلات بإيدك كل شهر.</div>
   <div style="height:8px"></div></div>` + nav('more');
 }
 function editTaxMonth(m) {
